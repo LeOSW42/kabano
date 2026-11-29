@@ -25,7 +25,7 @@ switch ($controller->splitted_url[1]) {
 				$poi->lon = $_POST['lon'];
 				$poi->ele = empty($_POST['ele']) ? 0 : (int) $_POST['ele'];
 				$poi->author = $user->id;
-				$poi->source = "kab";
+				$poi->source_id = "kab";
 				$poi->is_commentable = 't';
 
 				// Paramètres selon le type de POI.
