@@ -118,10 +118,10 @@
 							<?php } ?>
 						</select>
 					<?php }
-					if ($canModerate && $hasHistory) { ?>
+					if ($canModerate && $hasHistory && in_array('kab', array_column($poi->sources, 'source_id'))) { ?>
+						 &mdash; 
 					<?php }
 					if ($canModerate && in_array('kab', array_column($poi->sources, 'source_id'))) { ?>
-						 &mdash; 
 						<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/edit"><i class="fas fa-pencil-alt"></i> Éditer le point</a> &mdash; 
 						<?php if ($poi->is_public == 't') { ?>
 							<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/delete"><i class="fas fa-trash"></i> Effacer le point</a>
