@@ -77,5 +77,5 @@ $config['SQL_db'] = "postgres";
 ** Mail configuration
 *****/
 
-$config['admin_mail'] = "leo@lstronic.com";
+$config['admin_mail'] = "leo@kabano.org";
 $config['bot_mail'] = "robot@kabano.com";

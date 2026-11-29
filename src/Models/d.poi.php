@@ -36,6 +36,7 @@ class Poi
 	public $source = NULL;
 	public $remote_source_id = NULL;
 	public $parameters = NULL;
+	public $sources = [];
 
 	public $lat;
 	public $lon;
@@ -386,6 +387,45 @@ class Poi
 			3,
 			$config['logs_folder'].'poi.log'
 		);
+	}
+
+	public function getSources(): void
+	{
+		if (!$this->content_id) {
+			$this->sources = [];
+			return;
+		}
+
+		$con = sql_connect();
+
+		$query = "
+			SELECT DISTINCT ON (
+				COALESCE(specs.source_id, ''),
+				COALESCE(specs.remote_source_id, '')
+			)
+				specs.source_id,
+				specs.remote_source_id,
+				sources.display_name AS source_name,
+				sources.website AS source_website
+			FROM content_locales
+			INNER JOIN content_versions
+				ON content_versions.locale_id = content_locales.id
+			LEFT JOIN content_version_poi_specifications specs
+				ON specs.content_version_id = content_versions.id
+			LEFT JOIN sources
+				ON sources.id = specs.source_id
+			WHERE content_locales.content_id = $1
+				AND content_versions.is_archive = FALSE
+			ORDER BY
+				COALESCE(specs.source_id, ''),
+				COALESCE(specs.remote_source_id, ''),
+				content_versions.update_date DESC
+		";
+
+		$result = pg_query_params($con, $query, [$this->content_id]);
+		$this->sources = $result ? (pg_fetch_all($result) ?: []) : [];
+
+		pg_close($con);
 	}
 }
 

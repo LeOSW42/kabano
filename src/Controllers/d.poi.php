@@ -409,6 +409,7 @@ switch ($controller->splitted_url[1]) {
 				$head['js'] = "d.poi_map.js";
 
 				$head['title'] = $poi->name;
+				$poi->getSources();
 				include ($config['views_folder']."d.poi.view.html");
 			}
 		} else {
