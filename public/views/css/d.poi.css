@@ -613,16 +613,10 @@ form.form input[type="checkbox"]:checked + span:before {
     }
 }
 
-.poi-sources {
-	margin: 8px 0 16px;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-}
-
-.poi-sources a {
-	display: inline-block;
+section .poi-sources.subtitle {
+	float: none;
+	text-align: left;
+	margin-left: 20px;
 }
 
 /*****************************************
