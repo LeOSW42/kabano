@@ -456,6 +456,22 @@ switch ($controller->splitted_url[1]) {
 
 				$head['title'] = $poi->name;
 				$poi->getSources();
+
+				// Sans source explicitement sélectionnée, affiche Kabano par défaut
+				// quand une version active Kabano existe.
+				if (!isset($_GET['source_version'])) {
+					foreach ($poi->sources as $source) {
+						if ($source['source_id'] === 'kab') {
+							$poi->checkVersionById(
+								$poi->permalink,
+								(int)$source['version_id'],
+								$user->rankIsHigher("premium")
+							);
+							break;
+						}
+					}
+				}
+
 				include ($config['views_folder']."d.poi.view.html");
 			}
 		} else {
