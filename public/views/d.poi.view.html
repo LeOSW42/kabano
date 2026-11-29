@@ -103,7 +103,6 @@
 					<span class="subtitle">
 					<?php if ($hasHistory) { ?>
 						<select id="PoiHistory">
-							<?php $historyIndex = 0; ?>
 							<?php foreach ($PoiHistory->objs as $row) { ?>
 								<?php
 									$isSelected = $row->version_id == $poi->version_id ? 'selected' : '';
@@ -113,8 +112,7 @@
 										date_create($row->update_date, new DateTimeZone("UTC"))
 									);
 								?>
-								<option <?=$isSelected?> value="<?=$historyIndex?>"><?=$isActive?><?=$formattedDate?></option>
-								<?php $historyIndex++; ?>
+								<option <?=$isSelected?> value="<?=$row->history_index?>"><?=$isActive?><?=$formattedDate?></option>
 							<?php } ?>
 						</select>
 					<?php }

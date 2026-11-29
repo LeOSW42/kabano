@@ -296,45 +296,65 @@ switch ($controller->splitted_url[1]) {
 
 			// Affichage
 			else {
-				// Historique
-				if ($user->rankIsHigher("premium")) {
-				    $PoiHistory = new Kabano\Pois();
-				    $PoiHistory->getHistory(
-				        $controller->splitted_url[1]
-				    );
+				// Sources actives du POI.
+				$poi->getSources();
+
+				// Sélection d'une version historique par son index global.
+				$isNumericHistory = (
+					isset($controller->splitted_url[2])
+					&& is_numeric($controller->splitted_url[2])
+				);
+
+				if ($isNumericHistory) {
+					$poi->checkPermalink(
+						$controller->splitted_url[1],
+						$user->rankIsHigher("premium"),
+						$controller->splitted_url[2]
+					);
 				}
 
-				// Historique numérique existant
-				if (
-				    isset($controller->splitted_url[2])
-				    && is_numeric($controller->splitted_url[2])
-				) {
-				    $poi->checkPermalink(
-				        $controller->splitted_url[1],
-				        $user->rankIsHigher("premium"),
-				        $controller->splitted_url[2]
-				    );
-				}
-
-				// Sélection d'une version correspondant à une source active
+				// Sélection d'une version active par son identifiant.
 				if (isset($_GET['source_version'])) {
-				    $sourceVersion = filter_var(
-				        $_GET['source_version'],
-				        FILTER_VALIDATE_INT
-				    );
+					$sourceVersion = filter_var(
+						$_GET['source_version'],
+						FILTER_VALIDATE_INT
+					);
 
-				    if (
-				        $sourceVersion === false
-				        || $sourceVersion < 1
-				        || !$poi->checkVersionById(
-				            $poi->permalink,
-				            $sourceVersion,
-				            $user->rankIsHigher("premium")
-				        )
-				    ) {
-				        $notfound = 1;
-				        break;
-				    }
+					if (
+						$sourceVersion === false
+						|| $sourceVersion < 1
+						|| !$poi->checkVersionById(
+							$poi->permalink,
+							$sourceVersion,
+							$user->rankIsHigher("premium")
+						)
+					) {
+						$notfound = 1;
+						break;
+					}
+				}
+				// Sans version explicitement sélectionnée, afficher Kabano
+				// par défaut, sauf si une version historique est demandée.
+				elseif (!$isNumericHistory) {
+					foreach ($poi->sources as $source) {
+						if ($source['source_id'] === 'kab') {
+							$poi->checkVersionById(
+								$poi->permalink,
+								(int)$source['version_id'],
+								$user->rankIsHigher("premium")
+							);
+							break;
+						}
+					}
+				}
+
+				// Historique limité à la source actuellement affichée.
+				if ($user->rankIsHigher("premium")) {
+					$PoiHistory = new Kabano\Pois();
+					$PoiHistory->getHistory(
+						$controller->splitted_url[1],
+						$poi->source_id
+					);
 				}
 
 				// Création d’un commentaire
@@ -455,7 +475,6 @@ switch ($controller->splitted_url[1]) {
 				$head['js'] = "d.poi_map.js";
 
 				$head['title'] = $poi->name;
-				$poi->getSources();
 
 				// Sans source explicitement sélectionnée, affiche Kabano par défaut
 				// quand une version active Kabano existe.
