@@ -68,3 +68,88 @@
 	padding: 10px;
 	border-bottom: 2px solid blue;
 }
+
+/* Paires de POI en doublon */
+.duplicate-list {
+	margin-top: 30px;
+}
+
+.duplicate-pair {
+	margin: 40px auto 0 auto;
+	width: 90%;
+	background: #efefef;
+	border: 1px solid #ccc;
+	border-bottom: 2px solid #ccc;
+	border-bottom-right-radius: 5px;
+	border-bottom-left-radius: 5px;
+}
+
+.duplicate-pois {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.duplicate-pois > div {
+	min-width: 0;
+	padding: 10px;
+	background: #ccc;
+}
+
+.duplicate-pois > div + div {
+	border-left: 1px solid #aaa;
+}
+
+.duplicate-pois h2 {
+	margin: 0 0 10px 0;
+	font-size: 1.1em;
+}
+
+.duplicate-pois h2 a {
+	color: inherit;
+}
+
+.duplicate-pois p {
+	margin: 5px 0;
+}
+
+.duplicate-pair > p {
+	margin: 0;
+	padding: 10px;
+}
+
+.duplicate-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 10px;
+	border-top: 1px solid #ccc;
+}
+
+.duplicate-message,
+.duplicate-error {
+	width: 90%;
+	margin: 20px auto;
+	padding: 10px;
+	border: 1px solid #ccc;
+	background: #efefef;
+}
+
+.duplicate-error {
+	border-color: #c00;
+	color: #900;
+}
+
+@media (max-width: 600px) {
+	.duplicate-pair {
+		width: 100%;
+	}
+
+	.duplicate-pois {
+		grid-template-columns: 1fr;
+	}
+
+	.duplicate-pois > div + div {
+		border-top: 1px solid #aaa;
+		border-left: 0;
+	}
+}

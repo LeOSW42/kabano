@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+	<?php include('blocks/d.head.html'); ?>
+
+	<body>
+		<?php include('blocks/d.nav.html'); ?>
+
+		<section>
+			<h1><?=$head['title']?></h1>
+			<p>
+				Les doublons proposés sont à moins de 500 mètres et ont des noms similaires.
+				Après une fusion, un seul contenu conserve les locales et les versions des deux sources.
+			</p>
+
+			<?php if (!empty($duplicate_message)) { ?>
+				<p class="duplicate-message"><?=htmlspecialchars($duplicate_message)?></p>
+			<?php } ?>
+
+			<?php if (!empty($duplicate_error)) { ?>
+				<p class="duplicate-error"><?=htmlspecialchars($duplicate_error)?></p>
+			<?php } ?>
+
+			<?php if (empty($duplicates)) { ?>
+				<p>Aucun doublon détecté.</p>
+			<?php } else { ?>
+				<p><?=count($duplicates)?> couple(s) détecté(s).</p>
+
+				<div class="duplicate-list">
+					<?php foreach ($duplicates as $pair) { ?>
+						<article class="duplicate-pair">
+							<div class="duplicate-pois">
+								<div>
+									<h2>
+										<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_a'])?>" target="_blank">
+											<?=htmlspecialchars($pair['name_a'])?>
+										</a>
+									</h2>
+									<p>POI #<?=htmlspecialchars($pair['id_a'])?></p>
+									<p><?=htmlspecialchars($pair['lat_a'])?>, <?=htmlspecialchars($pair['lon_a'])?></p>
+								</div>
+
+								<div>
+									<h2>
+										<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_b'])?>" target="_blank">
+											<?=htmlspecialchars($pair['name_b'])?>
+										</a>
+									</h2>
+									<p>POI #<?=htmlspecialchars($pair['id_b'])?></p>
+									<p><?=htmlspecialchars($pair['lat_b'])?>, <?=htmlspecialchars($pair['lon_b'])?></p>
+								</div>
+							</div>
+
+							<p>
+								Distance : <?=round((float)$pair['distance'])?> m —
+								Similarité des noms : <?=round((float)$pair['similarity'] * 100)?> %
+							</p>
+
+							<form method="post" class="duplicate-actions">
+								<input type="hidden" name="id_a" value="<?=htmlspecialchars($pair['id_a'])?>">
+								<input type="hidden" name="id_b" value="<?=htmlspecialchars($pair['id_b'])?>">
+
+								<button type="submit" name="action" value="merge"
+									onclick="this.form.keep_id.value='<?=htmlspecialchars($pair['id_a'])?>'; this.form.remove_id.value='<?=htmlspecialchars($pair['id_b'])?>'; return confirm('Fusionner en conservant le premier POI ?')">
+									Fusionner en conservant le premier
+								</button>
+
+								<button type="submit" name="action" value="merge"
+									onclick="this.form.keep_id.value='<?=htmlspecialchars($pair['id_b'])?>'; this.form.remove_id.value='<?=htmlspecialchars($pair['id_a'])?>'; return confirm('Fusionner en conservant le second POI ?')">
+									Fusionner en conservant le second
+								</button>
+
+								<button type="submit" name="action" value="dismiss"
+									onclick="return confirm('Ne plus proposer ce couple comme doublon ?')">
+									Ce ne sont pas des doublons
+								</button>
+
+								<input type="hidden" name="keep_id" value="">
+								<input type="hidden" name="remove_id" value="">
+							</form>
+						</article>
+					<?php } ?>
+				</div>
+			<?php } ?>
+		</section>
+
+		<?php include('blocks/d.footer.html'); ?>
+	</body>
+</html>

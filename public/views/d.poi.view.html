@@ -66,12 +66,53 @@
 
 				</div>
 
+				<?php if (!empty($poi->sources)) { ?>
+					<div class="poi-sources subtitle">
+						<?php
+							$sourceLinks = [];
+
+							foreach ($poi->sources as $source) {
+								$sourceName = $source['source_name']
+									?: $source['source_id']
+									?: 'Source inconnue';
+
+								$sourceUrl = $config['rel_root_folder']
+									. 'poi/'
+									. rawurlencode($poi->permalink)
+									. '?source_version='
+									. rawurlencode($source['version_id']);
+
+								$isSelected =
+									(int)$source['version_id'] === (int)$poi->version_id;
+
+								$sourceLabel = htmlspecialchars(
+									$sourceName,
+									ENT_QUOTES,
+									'UTF-8'
+								);
+
+								if ($isSelected) {
+									$sourceLabel = '<strong>' . $sourceLabel . '</strong>';
+								}
+
+								$sourceLinks[] =
+									'<a href="' . htmlspecialchars($sourceUrl, ENT_QUOTES, 'UTF-8') . '"'
+									. ($isSelected ? ' class="selected" aria-current="page"' : '')
+									. '>'
+									. $sourceLabel
+									. '</a>';
+							}
+						?>
+
+						<?=implode(' &mdash; ', $sourceLinks)?>
+					</div>
+				<?php } ?>
+
 				<?php if ($canViewHistory) { ?>
 					<!-- History and actions -->
 					<span class="subtitle">
 					<?php if ($hasHistory) { ?>
 						<select id="PoiHistory">
-							<?php $historyIndex = 0; ?>
 							<?php foreach ($PoiHistory->objs as $row) { ?>
 								<?php
 									$isSelected = $row->version_id == $poi->version_id ? 'selected' : '';
@@ -81,15 +122,14 @@
 										date_create($row->update_date, new DateTimeZone("UTC"))
 									);
 								?>
-								<option <?=$isSelected?> value="<?=$historyIndex?>"><?=$isActive?><?=$formattedDate?></option>
-								<?php $historyIndex++; ?>
+								<option <?=$isSelected?> value="<?=$row->history_index?>"><?=$isActive?><?=$formattedDate?></option>
 							<?php } ?>
 						</select>
 					<?php }
-					if ($canModerate && $hasHistory) { ?>
+					if ($canModerate && $hasHistory && in_array('kab', array_column($poi->sources, 'source_id'))) { ?>
 						 &mdash; 
 					<?php }
-					if ($canModerate) { ?>
+					if ($canModerate && in_array('kab', array_column($poi->sources, 'source_id'))) { ?>
 						<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/edit"><i class="fas fa-pencil-alt"></i> Éditer le point</a> &mdash; 
 						<?php if ($poi->is_public == 't') { ?>
 							<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/delete"><i class="fas fa-trash"></i> Effacer le point</a>

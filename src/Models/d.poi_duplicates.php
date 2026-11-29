@@ -1,0 +1,410 @@
+<?php
+
+namespace Kabano;
+
+require_once($config['includes_folder'] . "database.php");
+
+/**
+ * Recherche et gestion des doublons de POI.
+ */
+class PoiDuplicates
+{
+    private function query($con, string $sql, array $params = [])
+    {
+        $result = pg_query_params($con, $sql, $params);
+
+        if ($result === false) {
+            throw new \RuntimeException(pg_last_error($con));
+        }
+
+        return $result;
+    }
+
+    /**
+     * Retourne les couples de POI proches dont les noms sont similaires
+     * et provenant de sources différentes.
+     */
+    public function detect(float $distanceMeters = 500, float $similarityThreshold = 0.60): array
+    {
+        $con = sql_connect();
+
+        $sql = "
+            WITH active_pois AS (
+                SELECT DISTINCT ON (contents.id)
+                    contents.id AS content_id,
+                    contents.permalink,
+                    contents.poi_type,
+                    content_versions.name,
+                    specs.geom,
+                    ST_Y(specs.geom) AS lat,
+                    ST_X(specs.geom) AS lon,
+                    specs.source_id,
+                    specs.remote_source_id
+                FROM contents
+                INNER JOIN content_locales
+                    ON content_locales.content_id = contents.id
+                INNER JOIN content_versions
+                    ON content_versions.locale_id = content_locales.id
+                INNER JOIN content_version_poi_specifications specs
+                    ON specs.content_version_id = content_versions.id
+                WHERE contents.type = 'poi'
+                    AND contents.is_public = TRUE
+                    AND content_versions.is_archive = FALSE
+                    AND specs.source_id IS NOT NULL
+                ORDER BY
+                    contents.id,
+                    content_versions.update_date DESC,
+                    content_versions.id DESC
+            )
+            SELECT
+                a.content_id AS id_a,
+                a.permalink AS permalink_a,
+                a.name AS name_a,
+                a.lat AS lat_a,
+                a.lon AS lon_a,
+                a.source_id AS source_a,
+                a.remote_source_id AS remote_id_a,
+                b.content_id AS id_b,
+                b.permalink AS permalink_b,
+                b.name AS name_b,
+                b.lat AS lat_b,
+                b.lon AS lon_b,
+                b.source_id AS source_b,
+                b.remote_source_id AS remote_id_b,
+                ST_Distance(a.geom::geography, b.geom::geography) AS distance
+            FROM active_pois a
+            INNER JOIN active_pois b
+                ON a.content_id < b.content_id
+                AND a.source_id <> b.source_id
+                AND ST_DWithin(
+                    a.geom::geography,
+                    b.geom::geography,
+                    $1
+                )
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM poi_duplicate_decisions decisions
+                WHERE decisions.poi_id_low = a.content_id
+                    AND decisions.poi_id_high = b.content_id
+            )
+            AND NOT EXISTS (
+                SELECT 1
+                FROM content_locales locale_a
+                INNER JOIN content_versions version_a
+                    ON version_a.locale_id = locale_a.id
+                INNER JOIN content_version_poi_specifications source_a
+                    ON source_a.content_version_id = version_a.id
+                INNER JOIN content_locales locale_b
+                    ON locale_b.content_id = b.content_id
+                INNER JOIN content_versions version_b
+                    ON version_b.locale_id = locale_b.id
+                INNER JOIN content_version_poi_specifications source_b
+                    ON source_b.content_version_id = version_b.id
+                WHERE locale_a.content_id = a.content_id
+                    AND version_a.is_archive = FALSE
+                    AND version_b.is_archive = FALSE
+                    AND source_a.source_id IS NOT NULL
+                    AND source_b.source_id IS NOT NULL
+                    AND source_a.source_id = source_b.source_id
+            )
+            ORDER BY
+                distance,
+                a.content_id,
+                b.content_id
+        ";
+
+        try {
+            $result = $this->query($con, $sql, [$distanceMeters]);
+            $pairs = [];
+
+            while ($row = pg_fetch_assoc($result)) {
+                $similarity = $this->nameSimilarity(
+                    $row['name_a'],
+                    $row['name_b']
+                );
+
+                if ($similarity < $similarityThreshold) {
+                    continue;
+                }
+
+                $row['similarity'] = $similarity;
+                $pairs[] = $row;
+            }
+
+            return $pairs;
+        } finally {
+            pg_close($con);
+        }
+    }
+
+    /**
+     * Liste les sources actives d'un POI.
+     *
+     * @return string[]
+     */
+    private function getCurrentSources($con, int $contentId): array
+    {
+        $result = $this->query(
+            $con,
+            "SELECT DISTINCT specs.source_id
+             FROM content_locales
+             INNER JOIN content_versions
+                 ON content_versions.locale_id = content_locales.id
+             INNER JOIN content_version_poi_specifications specs
+                 ON specs.content_version_id = content_versions.id
+             WHERE content_locales.content_id = $1
+                 AND content_versions.is_archive = FALSE
+                 AND specs.source_id IS NOT NULL",
+            [$contentId]
+        );
+
+        $sources = [];
+
+        while ($row = pg_fetch_assoc($result)) {
+            $sources[] = $row['source_id'];
+        }
+
+        return $sources;
+    }
+
+    /**
+     * Enregistre qu’un couple ne doit plus être proposé.
+     */
+    public function dismiss(int $idA, int $idB, int $userId): void
+    {
+        [$low, $high] = $this->orderedIds($idA, $idB);
+        $con = sql_connect();
+
+        try {
+            $this->query(
+                $con,
+                "INSERT INTO poi_duplicate_decisions
+                    (poi_id_low, poi_id_high, created_by)
+                 VALUES ($1, $2, $3)
+                 ON CONFLICT (poi_id_low, poi_id_high) DO NOTHING",
+                [$low, $high, $userId]
+            );
+        } finally {
+            pg_close($con);
+        }
+    }
+
+    /**
+     * Fusionne $removeId dans $keepId.
+     *
+     * Une fusion est uniquement autorisée entre deux POI
+     * n'ayant aucune source commune.
+     */
+    public function merge(int $keepId, int $removeId): void
+    {
+        if ($keepId === $removeId) {
+            throw new \InvalidArgumentException(
+                "Les deux POI doivent être différents."
+            );
+        }
+
+        $con = sql_connect();
+        pg_query($con, "BEGIN");
+
+        try {
+            $result = $this->query(
+                $con,
+                "SELECT id
+                 FROM contents
+                 WHERE (id = $1 OR id = $2)
+                     AND type = 'poi'
+                 FOR UPDATE",
+                [$keepId, $removeId]
+            );
+
+            if (pg_num_rows($result) !== 2) {
+                throw new \RuntimeException(
+                    "Un des POI à fusionner n’existe plus."
+                );
+            }
+
+            $sourcesKeep = $this->getCurrentSources($con, $keepId);
+            $sourcesRemove = $this->getCurrentSources($con, $removeId);
+
+            if (empty($sourcesKeep) || empty($sourcesRemove)) {
+                throw new \RuntimeException(
+                    "Impossible de fusionner un POI sans source identifiée."
+                );
+            }
+
+            if (array_intersect($sourcesKeep, $sourcesRemove)) {
+                throw new \RuntimeException(
+                    "Impossible de fusionner deux POI ayant une source en commun."
+                );
+            }
+
+            // Les commentaires restent sur le contenu conservé.
+            $this->query(
+                $con,
+                "UPDATE content_comments
+                 SET content = $1
+                 WHERE content = $2",
+                [$keepId, $removeId]
+            );
+
+            // Rattache toutes les locales du POI supprimé au POI conservé.
+            $localesResult = $this->query(
+                $con,
+                "SELECT
+                    source_locale.id AS remove_locale_id,
+                    target_locale.id AS keep_locale_id
+                 FROM content_locales source_locale
+                 LEFT JOIN content_locales target_locale
+                    ON target_locale.content_id = $1
+                    AND target_locale.locale = source_locale.locale
+                 WHERE source_locale.content_id = $2
+                 ORDER BY source_locale.id",
+                [$keepId, $removeId]
+            );
+
+            while ($locale = pg_fetch_assoc($localesResult)) {
+                $removeLocaleId = (int)$locale['remove_locale_id'];
+                $keepLocaleId = $locale['keep_locale_id'] === null
+                    ? null
+                    : (int)$locale['keep_locale_id'];
+
+                // La locale n'existe pas encore sur le POI conservé :
+                // elle est simplement déplacée avec toutes ses versions.
+                if ($keepLocaleId === null) {
+                    $this->query(
+                        $con,
+                        "UPDATE content_locales
+                         SET content_id = $1
+                         WHERE id = $2",
+                        [$keepId, $removeLocaleId]
+                    );
+                    continue;
+                }
+
+                // Les locales existent toutes les deux : on conserve une
+                // seule ligne locale sur le POI conservé.
+
+                // Transfère les contributeurs sans créer de doublon.
+                $this->query(
+                    $con,
+                    "INSERT INTO content_contributors (content, contributor)
+                     SELECT $1, contributor
+                     FROM content_contributors
+                     WHERE content = $2
+                     ON CONFLICT (content, contributor) DO NOTHING",
+                    [$keepLocaleId, $removeLocaleId]
+                );
+
+                $this->query(
+                    $con,
+                    "DELETE FROM content_contributors
+                     WHERE content = $1",
+                    [$removeLocaleId]
+                );
+
+                // La contrainte UNIQUE (version, locale_id) impose des
+                // numéros distincts dans la locale conservée.
+                $maxResult = $this->query(
+                    $con,
+                    "SELECT COALESCE(MAX(version), -1) AS max_version
+                     FROM content_versions
+                     WHERE locale_id = $1",
+                    [$keepLocaleId]
+                );
+
+                $nextVersion =
+                    (int)pg_fetch_assoc($maxResult)['max_version'] + 1;
+
+                $versionsResult = $this->query(
+                    $con,
+                    "SELECT id
+                     FROM content_versions
+                     WHERE locale_id = $1
+                     ORDER BY version, update_date, id",
+                    [$removeLocaleId]
+                );
+
+                while ($version = pg_fetch_assoc($versionsResult)) {
+                    $this->query(
+                        $con,
+                        "UPDATE content_versions
+                         SET locale_id = $1,
+                             version = $2
+                         WHERE id = $3",
+                        [
+                            $keepLocaleId,
+                            $nextVersion,
+                            (int)$version['id']
+                        ]
+                    );
+
+                    $nextVersion++;
+                }
+
+                // Les versions ont toutes été déplacées vers la locale
+                // conservée. On peut supprimer la locale devenue inutile.
+                $this->query(
+                    $con,
+                    "DELETE FROM content_locales
+                     WHERE id = $1",
+                    [$removeLocaleId]
+                );
+            }
+
+            // Supprime uniquement l'ancien contenu POI.
+            $this->query(
+                $con,
+                "DELETE FROM contents
+                 WHERE id = $1",
+                [$removeId]
+            );
+
+            pg_query($con, "COMMIT");
+        } catch (\Throwable $e) {
+            pg_query($con, "ROLLBACK");
+            throw $e;
+        } finally {
+            pg_close($con);
+        }
+    }
+
+    private function orderedIds(int $idA, int $idB): array
+    {
+        if ($idA === $idB || $idA < 1 || $idB < 1) {
+            throw new \InvalidArgumentException("Identifiants de POI invalides.");
+        }
+
+        return $idA < $idB ? [$idA, $idB] : [$idB, $idA];
+    }
+
+    private function nameSimilarity(?string $nameA, ?string $nameB): float
+    {
+        $a = $this->normalizeName($nameA);
+        $b = $this->normalizeName($nameB);
+
+        if ($a === '' || $b === '') {
+            return 0.0;
+        }
+
+        $maxLength = max(strlen($a), strlen($b));
+
+        return $maxLength === 0
+            ? 0.0
+            : 1 - (levenshtein($a, $b) / $maxLength);
+    }
+
+    private function normalizeName(?string $name): string
+    {
+        $name = trim((string)$name);
+        $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name);
+
+        if ($ascii !== false) {
+            $name = $ascii;
+        }
+
+        $name = strtolower($name);
+        $name = preg_replace('/[^a-z0-9]+/', '', $name);
+
+        return $name ?? '';
+    }
+}
