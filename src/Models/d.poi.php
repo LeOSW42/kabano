@@ -37,6 +37,7 @@ class Poi
 	public $remote_source_id = NULL;
 	public $parameters = NULL;
 	public $sources = [];
+	public $history_index = null;
 
 	public $lat;
 	public $lon;
