@@ -238,7 +238,7 @@ class PoiDuplicates
                 );
             }
 
-            // Les commentaires restent sur le CONTENTS conservé.
+            // Les commentaires restent sur le contenu conservé.
             $this->query(
                 $con,
                 "UPDATE content_comments
@@ -247,16 +247,111 @@ class PoiDuplicates
                 [$keepId, $removeId]
             );
 
-            // Déplace toutes les locales et leurs versions vers le contenu conservé.
-            $this->query(
+            // Rattache toutes les locales du POI supprimé au POI conservé.
+            $localesResult = $this->query(
                 $con,
-                "UPDATE content_locales
-                 SET content_id = $1
-                 WHERE content_id = $2",
+                "SELECT
+                    source_locale.id AS remove_locale_id,
+                    target_locale.id AS keep_locale_id
+                 FROM content_locales source_locale
+                 LEFT JOIN content_locales target_locale
+                    ON target_locale.content_id = $1
+                    AND target_locale.locale = source_locale.locale
+                 WHERE source_locale.content_id = $2
+                 ORDER BY source_locale.id",
                 [$keepId, $removeId]
             );
 
-            // Supprime uniquement l'ancien CONTENTS.
+            while ($locale = pg_fetch_assoc($localesResult)) {
+                $removeLocaleId = (int)$locale['remove_locale_id'];
+                $keepLocaleId = $locale['keep_locale_id'] === null
+                    ? null
+                    : (int)$locale['keep_locale_id'];
+
+                // La locale n'existe pas encore sur le POI conservé :
+                // elle est simplement déplacée avec toutes ses versions.
+                if ($keepLocaleId === null) {
+                    $this->query(
+                        $con,
+                        "UPDATE content_locales
+                         SET content_id = $1
+                         WHERE id = $2",
+                        [$keepId, $removeLocaleId]
+                    );
+                    continue;
+                }
+
+                // Les locales existent toutes les deux : on conserve une
+                // seule ligne locale sur le POI conservé.
+
+                // Transfère les contributeurs sans créer de doublon.
+                $this->query(
+                    $con,
+                    "INSERT INTO content_contributors (content, contributor)
+                     SELECT $1, contributor
+                     FROM content_contributors
+                     WHERE content = $2
+                     ON CONFLICT (content, contributor) DO NOTHING",
+                    [$keepLocaleId, $removeLocaleId]
+                );
+
+                $this->query(
+                    $con,
+                    "DELETE FROM content_contributors
+                     WHERE content = $1",
+                    [$removeLocaleId]
+                );
+
+                // La contrainte UNIQUE (version, locale_id) impose des
+                // numéros distincts dans la locale conservée.
+                $maxResult = $this->query(
+                    $con,
+                    "SELECT COALESCE(MAX(version), -1) AS max_version
+                     FROM content_versions
+                     WHERE locale_id = $1",
+                    [$keepLocaleId]
+                );
+
+                $nextVersion =
+                    (int)pg_fetch_assoc($maxResult)['max_version'] + 1;
+
+                $versionsResult = $this->query(
+                    $con,
+                    "SELECT id
+                     FROM content_versions
+                     WHERE locale_id = $1
+                     ORDER BY version, update_date, id",
+                    [$removeLocaleId]
+                );
+
+                while ($version = pg_fetch_assoc($versionsResult)) {
+                    $this->query(
+                        $con,
+                        "UPDATE content_versions
+                         SET locale_id = $1,
+                             version = $2
+                         WHERE id = $3",
+                        [
+                            $keepLocaleId,
+                            $nextVersion,
+                            (int)$version['id']
+                        ]
+                    );
+
+                    $nextVersion++;
+                }
+
+                // Les versions ont toutes été déplacées vers la locale
+                // conservée. On peut supprimer la locale devenue inutile.
+                $this->query(
+                    $con,
+                    "DELETE FROM content_locales
+                     WHERE id = $1",
+                    [$removeLocaleId]
+                );
+            }
+
+            // Supprime uniquement l'ancien contenu POI.
             $this->query(
                 $con,
                 "DELETE FROM contents

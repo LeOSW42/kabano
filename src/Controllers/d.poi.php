@@ -219,9 +219,23 @@ switch ($controller->splitted_url[1]) {
 			}
 
 			// Édition
-			else if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "edit" && $user->rankIsHigher("moderator")) {
-				if (isset($_POST['submit'])) {
-					$poi->name = $_POST['name'];
+			else if (
+			    isset($controller->splitted_url[2])
+			    && $controller->splitted_url[2] == "edit"
+			    && $user->rankIsHigher("moderator")
+			) {
+			    // Charge uniquement la version active Kabano.
+			    if (!$poi->checkLatestSourceVersion(
+			        $poi->permalink,
+			        'kab',
+			        true
+			    )) {
+			        $notfound = 1;
+			        break;
+			    }
+
+			    if (isset($_POST['submit'])) {
+			    	$poi->name = $_POST['name'];
 					$poi->locale = $_POST['locale'];
 					$poi->poi_type = $_POST['poi_type'];
 					$poi->lat = $_POST['lat'];
@@ -284,11 +298,43 @@ switch ($controller->splitted_url[1]) {
 			else {
 				// Historique
 				if ($user->rankIsHigher("premium")) {
-					$PoiHistory = new Kabano\Pois();
-					$PoiHistory->getHistory($controller->splitted_url[1]);
+				    $PoiHistory = new Kabano\Pois();
+				    $PoiHistory->getHistory(
+				        $controller->splitted_url[1]
+				    );
 				}
-				if (isset($controller->splitted_url[2]) && is_numeric($controller->splitted_url[2])) {
-					$poi->checkPermalink($controller->splitted_url[1], $user->rankIsHigher("premium"), $controller->splitted_url[2]);
+
+				// Historique numérique existant
+				if (
+				    isset($controller->splitted_url[2])
+				    && is_numeric($controller->splitted_url[2])
+				) {
+				    $poi->checkPermalink(
+				        $controller->splitted_url[1],
+				        $user->rankIsHigher("premium"),
+				        $controller->splitted_url[2]
+				    );
+				}
+
+				// Sélection d'une version correspondant à une source active
+				if (isset($_GET['source_version'])) {
+				    $sourceVersion = filter_var(
+				        $_GET['source_version'],
+				        FILTER_VALIDATE_INT
+				    );
+
+				    if (
+				        $sourceVersion === false
+				        || $sourceVersion < 1
+				        || !$poi->checkVersionById(
+				            $poi->permalink,
+				            $sourceVersion,
+				            $user->rankIsHigher("premium")
+				        )
+				    ) {
+				        $notfound = 1;
+				        break;
+				    }
 				}
 
 				// Création d’un commentaire
