@@ -338,6 +338,88 @@ class WriImporter
         ];
     }
 
+    public function importBatch(
+        array $features,
+        int $offset,
+        int $batchSize,
+        bool $dryRun = false
+    ): array {
+        $created = 0;
+        $updated = 0;
+        $total = count($features);
+        $end = min($offset + $batchSize, $total);
+
+        for ($index = $offset; $index < $end; $index++) {
+            $raw = $features[$index];
+
+            try {
+                $incomingPoi = $this->mapper->map($raw);
+            } catch (\Exception $e) {
+                continue;
+            }
+
+            $wriPoi = new Poi();
+
+            if ($wriPoi->checkLatestSourceVersionByRemoteId(
+                'wri',
+                (string)$incomingPoi->remote_source_id,
+                true
+            )) {
+                if (!$this->hasWriDataChanged($wriPoi, $incomingPoi)) {
+                    continue;
+                }
+
+                if (!$dryRun) {
+                    $incomingPoi->content_id = $wriPoi->content_id;
+                    $incomingPoi->locale_id = $wriPoi->locale_id;
+                    $this->saveWriVersion($incomingPoi);
+                }
+
+                $updated++;
+                continue;
+            }
+
+            $existingPoi = new Poi();
+
+            if (!$existingPoi->checkPermalink(
+                $incomingPoi->permalink,
+                1
+            )) {
+                if (!$dryRun) {
+                    $incomingPoi->insert();
+                }
+
+                $created++;
+                continue;
+            }
+
+            $incomingPoi->permalink = $this->makeUniquePermalink(
+                $incomingPoi->permalink
+            );
+
+            $existingPoi = new Poi();
+
+            if (!$existingPoi->checkPermalink(
+                $incomingPoi->permalink,
+                1
+            )) {
+                if (!$dryRun) {
+                    $incomingPoi->insert();
+                }
+
+                $created++;
+            }
+        }
+
+        return [
+            'created' => $created,
+            'updated' => $updated,
+            'processed' => $end,
+            'total' => $total,
+            'done' => $end >= $total
+        ];
+    }
+
     private function makeUniquePermalink(string $permalink): string
     {
         $uniquePermalink = $permalink;

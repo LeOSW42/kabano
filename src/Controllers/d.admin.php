@@ -331,21 +331,211 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 			}
 			break;
 		case 'wri-import':
-		    if ($user->rankIsHigher("moderator")) {
+			if ($user->rankIsHigher("moderator")) {
+				require_once(
+					$config['abs_root_folder']."src/Import/wri.php"
+				);
 
-		        require_once($config['abs_root_folder']."src/Import/wri.php");
+				$head['title'] = "Import Refuges.info";
 
-		        $head['title'] = "Import Refuges.info";
+				if (
+					isset($_GET['action'])
+					&& $_GET['action'] === 'start'
+				) {
+					header(
+						'Content-Type: application/json; charset=utf-8'
+					);
+					header('Cache-Control: no-store');
 
-		        $importer = new \Kabano\Import\WriImporter();
-		        $result = $importer->importAll(false);
+					try {
+						$fetcher =
+							new \Kabano\Import\WriFetcher();
+						$geojson = $fetcher->fetchAll();
 
-		        include ($config['views_folder']."d.admin.wri-import.html");
-		    }
-		    else {
-		        $notfound = 1;
-		    }
-		    break;
+						if (
+							!isset($geojson['features'])
+							|| !is_array($geojson['features'])
+						) {
+							throw new \RuntimeException(
+								"Format GeoJSON inattendu."
+							);
+						}
+
+						$tmpFolder = realpath(
+							$config['public_folder'].'tmp'
+						);
+
+						if ($tmpFolder === false) {
+							throw new \RuntimeException(
+								"Dossier public/tmp introuvable."
+							);
+						}
+
+						$tmpFolder = rtrim(
+							$tmpFolder,
+							DIRECTORY_SEPARATOR
+						);
+						$token = bin2hex(random_bytes(16));
+						$tmpFile = $tmpFolder
+							.DIRECTORY_SEPARATOR
+							.'wri-import-'.$token.'.json';
+
+						$json = json_encode(
+							$geojson['features'],
+							JSON_UNESCAPED_UNICODE
+						);
+
+						if (
+							$json === false
+							|| file_put_contents(
+								$tmpFile,
+								$json,
+								LOCK_EX
+							) === false
+						) {
+							throw new \RuntimeException(
+								"Impossible d’enregistrer le JSON temporaire."
+							);
+						}
+
+						$_SESSION['wri_import_file'] = $tmpFile;
+						$_SESSION['wri_import_created'] = 0;
+						$_SESSION['wri_import_updated'] = 0;
+
+						echo json_encode([
+							'state' => 'ready',
+							'total' => count($geojson['features']),
+							'processed' => 0
+						], JSON_UNESCAPED_UNICODE);
+					} catch (\Throwable $e) {
+						http_response_code(500);
+
+						echo json_encode([
+							'state' => 'error',
+							'message' => $e->getMessage()
+						], JSON_UNESCAPED_UNICODE);
+					}
+
+					exit;
+				}
+
+				if (
+					isset($_GET['action'])
+					&& $_GET['action'] === 'batch'
+				) {
+					header(
+						'Content-Type: application/json; charset=utf-8'
+					);
+					header('Cache-Control: no-store');
+
+					try {
+						$offset = filter_input(
+							INPUT_GET,
+							'offset',
+							FILTER_VALIDATE_INT
+						);
+
+						$offset = $offset === false
+							|| $offset === null
+							|| $offset < 0
+							? 0
+							: $offset;
+
+						if (
+							!isset($_SESSION['wri_import_file'])
+							|| !is_file($_SESSION['wri_import_file'])
+						) {
+							throw new \RuntimeException(
+								"Session d’import WRI expirée."
+							);
+						}
+
+						$tmpFile = $_SESSION['wri_import_file'];
+						$featuresJson = file_get_contents($tmpFile);
+
+						if ($featuresJson === false) {
+							throw new \RuntimeException(
+								"Impossible de lire le JSON temporaire."
+							);
+						}
+
+						$features = json_decode(
+							$featuresJson,
+							true
+						);
+
+						if (!is_array($features)) {
+							throw new \RuntimeException(
+								"JSON temporaire invalide."
+							);
+						}
+
+						if (!isset($_SESSION['wri_import_created'])) {
+							$_SESSION['wri_import_created'] = 0;
+						}
+
+						if (!isset($_SESSION['wri_import_updated'])) {
+							$_SESSION['wri_import_updated'] = 0;
+						}
+
+						$importer =
+							new \Kabano\Import\WriImporter();
+
+						$result = $importer->importBatch(
+							$features,
+							$offset,
+							50,
+							false
+						);
+
+						$_SESSION['wri_import_created']
+							+= $result['created'];
+						$_SESSION['wri_import_updated']
+							+= $result['updated'];
+
+						$totalCreated =
+							$_SESSION['wri_import_created'];
+						$totalUpdated =
+							$_SESSION['wri_import_updated'];
+
+						if ($result['done']) {
+							unlink($tmpFile);
+
+							unset(
+								$_SESSION['wri_import_file'],
+								$_SESSION['wri_import_created'],
+								$_SESSION['wri_import_updated']
+							);
+						}
+
+						echo json_encode([
+							'state' => $result['done']
+								? 'done'
+								: 'running',
+							'processed' => $result['processed'],
+							'total' => $result['total'],
+							'created' => $totalCreated,
+							'updated' => $totalUpdated
+						], JSON_UNESCAPED_UNICODE);
+					} catch (\Throwable $e) {
+						http_response_code(500);
+
+						echo json_encode([
+							'state' => 'error',
+							'message' => $e->getMessage()
+						], JSON_UNESCAPED_UNICODE);
+					}
+
+					exit;
+				}
+
+				include(
+					$config['views_folder']."d.admin.wri-import.html"
+				);
+			} else {
+				$notfound = 1;
+			}
+			break;
 		case 'prc-import':
 			if ($user->rankIsHigher("moderator")) {
 				require_once(

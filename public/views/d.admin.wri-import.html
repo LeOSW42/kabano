@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<!-- Page: admin logs -->
 <html lang="fr">
 
     <?php include('blocks/d.head.html'); ?>
@@ -11,18 +10,109 @@
         <section>
             <h1><?=$head['title']?></h1>
 
-            <p>
-                L’import depuis <strong>Refuges.info</strong> vient d’être exécuté.
-            </p>
+            <p id="wri-status">Préparation de l’import…</p>
 
-            <h2>Résumé</h2>
+            <progress
+                id="wri-progress"
+                value="0"
+                max="1"
+                style="width: 100%;"
+            ></progress>
 
-            <ul>
-                <li><strong>Nouveaux POIs créés :</strong> <?= $result['created'] ?></li>
-                <li><strong>POIs mis à jour :</strong> <?= $result['updated'] ?></li>
-                <li><strong>Total analysés :</strong> <?= $result['total'] ?></li>
-            </ul>
+            <p id="wri-count">0 point analysé.</p>
+            <p id="wri-result"></p>
         </section>
+
+        <script>
+            const startUrl = new URL(window.location.href);
+            startUrl.searchParams.set('action', 'start');
+
+            const batchUrl = new URL(window.location.href);
+            batchUrl.searchParams.set('action', 'batch');
+
+            const statusElement =
+                document.getElementById('wri-status');
+            const progressElement =
+                document.getElementById('wri-progress');
+            const countElement =
+                document.getElementById('wri-count');
+            const resultElement =
+                document.getElementById('wri-result');
+
+            async function processNextBatch(offset) {
+                batchUrl.searchParams.set('offset', String(offset));
+
+                const response = await fetch(batchUrl, {
+                    cache: 'no-store'
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        result.message || "Erreur pendant l’import."
+                    );
+                }
+
+                progressElement.max =
+                    Number(result.total || 1);
+                progressElement.value =
+                    Number(result.processed || 0);
+
+                statusElement.textContent =
+                    result.state === 'done'
+                        ? 'Import terminé.'
+                        : 'Import des points WRI…';
+
+                countElement.textContent =
+                    result.processed + ' / ' + result.total
+                    + ' points analysés';
+
+                if (result.state === 'done') {
+                    resultElement.textContent =
+                        result.created + ' points créés, '
+                        + result.updated + ' points mis à jour.';
+                    return;
+                }
+
+                await processNextBatch(result.processed);
+            }
+
+            async function startImport() {
+                try {
+                    const response = await fetch(startUrl, {
+                        cache: 'no-store'
+                    });
+
+                    const result = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(
+                            result.message
+                            || "Impossible de démarrer l’import."
+                        );
+                    }
+
+                    progressElement.max =
+                        Number(result.total || 1);
+
+                    statusElement.textContent =
+                        'Points WRI chargés.';
+                    countElement.textContent =
+                        '0 / ' + result.total
+                        + ' points analysés';
+
+                    await processNextBatch(0);
+                } catch (error) {
+                    statusElement.textContent =
+                        'Échec de l’import.';
+                    resultElement.textContent =
+                        error.message;
+                }
+            }
+
+            startImport();
+        </script>
 
         <?php include('blocks/d.footer.html'); ?>
 
