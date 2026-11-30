@@ -21,6 +21,12 @@
 				<p class="duplicate-error"><?=htmlspecialchars($duplicate_error)?></p>
 			<?php } ?>
 
+			<p>
+				<a href="<?=$config['rel_root_folder']?>admin/duplicate-pois?refresh=1">
+					Recalculer les doublons
+				</a>
+			</p>
+			
 			<?php if (empty($duplicates)) { ?>
 				<p>Aucun doublon détecté.</p>
 			<?php } else { ?>

@@ -813,7 +813,12 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 				$head['css'] = "d.index.css;d.admin.css";
 				$duplicate_message = null;
 				$duplicate_error = null;
+				$duplicateCacheKey = 'poi_duplicates_cache';
 				$duplicates_model = new \Kabano\PoiDuplicates();
+
+				$forceDetection =
+					$_SERVER['REQUEST_METHOD'] !== 'POST'
+					&& ($_GET['refresh'] ?? '') === '1';
 
 				if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 					$idA = filter_var(
@@ -825,8 +830,7 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 						FILTER_VALIDATE_INT
 					);
 					$action = $_POST['action'] ?? '';
-					$duplicate_message = null;
-					$duplicate_error = null;
+					$removedPoiId = null;
 
 					try {
 						if (
@@ -881,11 +885,38 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 								(int)$removeId
 							);
 
+							$removedPoiId = (int)$removeId;
 							$duplicate_message =
 								"Les deux POI ont été fusionnés.";
 						} else {
 							throw new \InvalidArgumentException(
 								"Action inconnue."
+							);
+						}
+
+						if (isset($_SESSION[$duplicateCacheKey]) && is_array($_SESSION[$duplicateCacheKey])) {
+							$_SESSION[$duplicateCacheKey] = array_values(
+								array_filter(
+									$_SESSION[$duplicateCacheKey],
+									static function ($pair) use ($idA, $idB, $removedPoiId): bool {
+										if (!is_array($pair)) {
+											return false;
+										}
+
+										$pairIdA = (int)($pair['id_a'] ?? 0);
+										$pairIdB = (int)($pair['id_b'] ?? 0);
+
+										if ($removedPoiId !== null) {
+											return $pairIdA !== $removedPoiId
+												&& $pairIdB !== $removedPoiId;
+										}
+
+										return !(
+											($pairIdA === (int)$idA && $pairIdB === (int)$idB)
+											|| ($pairIdA === (int)$idB && $pairIdB === (int)$idA)
+										);
+									}
+								)
 							);
 						}
 					} catch (\Throwable $e) {
@@ -899,7 +930,17 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 					}
 				}
 
-				$duplicates = $duplicates_model->detect();
+				if (
+					$forceDetection
+					|| !isset($_SESSION[$duplicateCacheKey])
+					|| !is_array($_SESSION[$duplicateCacheKey])
+				) {
+					$_SESSION[$duplicateCacheKey] =
+						$duplicates_model->detect();
+				}
+
+				$duplicates = $_SESSION[$duplicateCacheKey];
+
 				include ($config['views_folder'] . "d.admin.duplicate-pois.html");
 			} else {
 				$notfound = 1;
