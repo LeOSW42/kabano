@@ -724,6 +724,86 @@ class Poi
 	    $this->populate($row);
 	    return true;
 	}
+
+	public function checkLatestSourceVersionByRemoteId(
+		string $sourceId,
+		string $remoteSourceId,
+		bool $includePrivate = false
+	): bool {
+		$con = sql_connect();
+
+		$query = "SELECT
+			content_versions.id AS version_id,
+			content_versions.version,
+			content_versions.update_date,
+			content_versions.is_archive,
+			content_versions.name,
+			content_versions.content AS parameters,
+
+			contents.id AS content_id,
+			contents.permalink,
+			contents.creation_date,
+			contents.is_public,
+			contents.is_commentable,
+			contents.type,
+			contents.poi_type,
+
+			content_locales.id AS locale_id,
+			content_locales.locale,
+			content_locales.author,
+
+			specs.source_id,
+			specs.remote_source_id,
+			ST_X(specs.geom) AS lon,
+			ST_Y(specs.geom) AS lat,
+			ST_Z(specs.geom) AS ele,
+
+			sources.display_name AS source
+
+			FROM contents
+			INNER JOIN content_locales
+				ON contents.id = content_locales.content_id
+			INNER JOIN content_versions
+				ON content_locales.id = content_versions.locale_id
+			INNER JOIN content_version_poi_specifications specs
+				ON specs.content_version_id = content_versions.id
+			LEFT JOIN sources
+				ON sources.id = specs.source_id
+
+			WHERE content_versions.is_archive = FALSE
+			  AND specs.source_id = $1
+			  AND specs.remote_source_id = $2";
+
+		if (!$includePrivate) {
+			$query .= " AND contents.is_public = TRUE";
+		}
+
+		$query .= " ORDER BY content_versions.update_date DESC,
+		                         content_versions.id DESC
+		        LIMIT 1";
+
+		$result = pg_query_params(
+			$con,
+			$query,
+			[$sourceId, $remoteSourceId]
+		);
+
+		if ($result === false) {
+			$error = pg_last_error($con);
+			pg_close($con);
+			throw new \RuntimeException($error);
+		}
+
+		$row = pg_fetch_assoc($result);
+		pg_close($con);
+
+		if (!$row) {
+			return false;
+		}
+
+		$this->populate($row);
+		return true;
+	}
 }
 
 // Liste de points d'intérêt (POI).

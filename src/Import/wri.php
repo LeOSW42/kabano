@@ -268,15 +268,14 @@ class WriImporter
                 continue;
             }
 
-            // Chercher une version WRI active pour ce permalink.
             $wriPoi = new Poi();
 
-            if ($wriPoi->checkLatestSourceVersion(
-                $incomingPoi->permalink,
+            // Identification principale : source WRI + identifiant distant.
+            if ($wriPoi->checkLatestSourceVersionByRemoteId(
                 'wri',
+                (string)$incomingPoi->remote_source_id,
                 true
             )) {
-                // Seules les données de la version WRI sont comparées.
                 if (!$this->hasWriDataChanged($wriPoi, $incomingPoi)) {
                     continue;
                 }
@@ -284,7 +283,6 @@ class WriImporter
                 if (!$dryRun) {
                     $incomingPoi->content_id = $wriPoi->content_id;
                     $incomingPoi->locale_id = $wriPoi->locale_id;
-
                     $this->saveWriVersion($incomingPoi);
                 }
 
@@ -292,29 +290,45 @@ class WriImporter
                 continue;
             }
 
-            // Aucune version WRI active : rechercher si le contenu existe
-            // déjà sous ce permalink, quelle que soit sa source.
+            // Aucun POI WRI avec cet identifiant distant.
+            // Si le permalink est libre, créer un nouveau POI.
             $existingPoi = new Poi();
 
-            if ($existingPoi->checkPermalink($incomingPoi->permalink, 1)) {
+            if (!$existingPoi->checkPermalink(
+                $incomingPoi->permalink,
+                1
+            )) {
                 if (!$dryRun) {
-                    // Créer la version WRI sans archiver la version existante.
-                    $incomingPoi->content_id = $existingPoi->content_id;
-                    $incomingPoi->locale_id = $existingPoi->locale_id;
-
-                    $this->saveWriVersion($incomingPoi);
+                    $incomingPoi->insert();
                 }
 
-                $updated++;
+                $created++;
                 continue;
             }
 
-            // Aucun contenu avec ce permalink : créer un nouveau POI WRI.
-            if (!$dryRun) {
-                $incomingPoi->insert();
+            // Le permalink existe déjà sous une autre source ou avec
+            // un autre identifiant WRI : générer un permalink unique.
+            $incomingPoi->permalink = $this->makeUniquePermalink(
+                $incomingPoi->permalink
+            );
+
+            $existingPoi = new Poi();
+
+            if (!$existingPoi->checkPermalink(
+                $incomingPoi->permalink,
+                1
+            )) {
+                if (!$dryRun) {
+                    $incomingPoi->insert();
+                }
+
+                $created++;
+                continue;
             }
 
-            $created++;
+            // Sécurité : ne jamais rattacher deux identifiants WRI
+            // différents au même contenu.
+            continue;
         }
 
         return [
@@ -322,6 +336,23 @@ class WriImporter
             'updated' => $updated,
             'total' => count($geojson['features']),
         ];
+    }
+
+    private function makeUniquePermalink(string $permalink): string
+    {
+        $uniquePermalink = $permalink;
+        $suffix = 2;
+
+        while (true) {
+            $existingPoi = new Poi();
+
+            if (!$existingPoi->checkPermalink($uniquePermalink, 1)) {
+                return $uniquePermalink;
+            }
+
+            $uniquePermalink = $permalink.'-'.$suffix;
+            $suffix++;
+        }
     }
 
     private function hasWriDataChanged(Poi $existingPoi, Poi $incomingPoi): bool
