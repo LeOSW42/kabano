@@ -566,82 +566,86 @@ class Poi
 	}
 
 	public function checkVersionById(
-	    string $permalink,
-	    int $versionId,
-	    bool $includePrivate = false
+		string $permalink,
+		int $versionId,
+		bool $includePrivate = false,
+		bool $includeArchived = false
 	): bool {
-	    $con = sql_connect();
+		$con = sql_connect();
 
-	    $query = "SELECT
-	        content_versions.id AS version_id,
-	        content_versions.version,
-	        content_versions.update_date,
-	        content_versions.is_archive,
-	        content_versions.name,
-	        content_versions.content AS parameters,
+		$query = "SELECT
+			content_versions.id AS version_id,
+			content_versions.version,
+			content_versions.update_date,
+			content_versions.is_archive,
+			content_versions.name,
+			content_versions.content AS parameters,
 
-	        contents.id AS content_id,
-	        contents.permalink,
-	        contents.creation_date,
-	        contents.is_public,
-	        contents.is_commentable,
-	        contents.type,
-	        contents.poi_type,
+			contents.id AS content_id,
+			contents.permalink,
+			contents.creation_date,
+			contents.is_public,
+			contents.is_commentable,
+			contents.type,
+			contents.poi_type,
 
-	        content_locales.id AS locale_id,
-	        content_locales.locale,
-	        content_locales.author,
+			content_locales.id AS locale_id,
+			content_locales.locale,
+			content_locales.author,
 
-	        specs.source_id,
-	        specs.remote_source_id,
-	        ST_X(specs.geom) AS lon,
-	        ST_Y(specs.geom) AS lat,
-	        ST_Z(specs.geom) AS ele,
+			specs.source_id,
+			specs.remote_source_id,
+			ST_X(specs.geom) AS lon,
+			ST_Y(specs.geom) AS lat,
+			ST_Z(specs.geom) AS ele,
 
-	        sources.display_name AS source
+			sources.display_name AS source
 
-	        FROM contents
-	        INNER JOIN content_locales
-	            ON contents.id = content_locales.content_id
-	        INNER JOIN content_versions
-	            ON content_locales.id = content_versions.locale_id
-	        LEFT JOIN content_version_poi_specifications specs
-	            ON specs.content_version_id = content_versions.id
-	        LEFT JOIN sources
-	            ON sources.id = specs.source_id
+			FROM contents
+			INNER JOIN content_locales
+				ON contents.id = content_locales.content_id
+			INNER JOIN content_versions
+				ON content_locales.id = content_versions.locale_id
+			LEFT JOIN content_version_poi_specifications specs
+				ON specs.content_version_id = content_versions.id
+			LEFT JOIN sources
+				ON sources.id = specs.source_id
 
-	        WHERE contents.permalink = $1
-	          AND contents.type = 'poi'
-	          AND content_versions.id = $2
-	          AND content_versions.is_archive = FALSE";
+			WHERE contents.permalink = $1
+			  AND contents.type = 'poi'
+			  AND content_versions.id = $2";
 
-	    if (!$includePrivate) {
-	        $query .= " AND contents.is_public = TRUE";
-	    }
+		if (!$includeArchived) {
+			$query .= " AND content_versions.is_archive = FALSE";
+		}
 
-	    $query .= " LIMIT 1";
+		if (!$includePrivate) {
+			$query .= " AND contents.is_public = TRUE";
+		}
 
-	    $result = pg_query_params(
-	        $con,
-	        $query,
-	        [$permalink, $versionId]
-	    );
+		$query .= " LIMIT 1";
 
-	    if ($result === false) {
-	        $error = pg_last_error($con);
-	        pg_close($con);
-	        throw new \RuntimeException($error);
-	    }
+		$result = pg_query_params(
+			$con,
+			$query,
+			[$permalink, $versionId]
+		);
 
-	    $row = pg_fetch_assoc($result);
-	    pg_close($con);
+		if ($result === false) {
+			$error = pg_last_error($con);
+			pg_close($con);
+			throw new \RuntimeException($error);
+		}
 
-	    if (!$row) {
-	        return false;
-	    }
+		$row = pg_fetch_assoc($result);
+		pg_close($con);
 
-	    $this->populate($row);
-	    return true;
+		if (!$row) {
+			return false;
+		}
+
+		$this->populate($row);
+		return true;
 	}
 
 	public function checkLatestSourceVersion(

@@ -326,6 +326,7 @@ switch ($controller->splitted_url[1]) {
 						|| !$poi->checkVersionById(
 							$poi->permalink,
 							$sourceVersion,
+							$user->rankIsHigher("premium"),
 							$user->rankIsHigher("premium")
 						)
 					) {

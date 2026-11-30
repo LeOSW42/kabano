@@ -83,7 +83,7 @@
 									. rawurlencode($source['version_id']);
 
 								$isSelected =
-									(int)$source['version_id'] === (int)$poi->version_id;
+									$source['source_id'] === $poi->source_id;
 
 								$sourceLabel = htmlspecialchars(
 									$sourceName,
@@ -122,7 +122,7 @@
 										date_create($row->update_date, new DateTimeZone("UTC"))
 									);
 								?>
-								<option <?=$isSelected?> value="<?=$row->history_index?>"><?=$isActive?><?=$formattedDate?></option>
+								<option <?=$isSelected?> value="<?=$row->version_id?>"><?=$isActive?><?=$formattedDate?></option>
 							<?php } ?>
 						</select>
 					<?php }
@@ -359,8 +359,11 @@
 		<?php if ($canViewHistory) { ?>
 		<!-- History selector -->
 		<script type="text/javascript">
-			$( "#PoiHistory" ).change(function() {
-				window.location.href = "<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/"+$( this ).val();
+			$("#PoiHistory").change(function() {
+				window.location.href =
+					"<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>"
+					+ "?source_version="
+					+ encodeURIComponent($(this).val());
 			});
 		</script>
 		<?php } ?>
