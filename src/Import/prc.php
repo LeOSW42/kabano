@@ -55,7 +55,7 @@ class PrcFetcher
 
 		if ($response === false) {
 			$error = curl_error($ch);
-			curl_close($ch);
+			unset($ch);
 
 			throw new Exception(
 				"Erreur réseau lors du téléchargement : $error"
@@ -63,7 +63,7 @@ class PrcFetcher
 		}
 
 		$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-		curl_close($ch);
+		unset($ch);
 
 		if ($status < 200 || $status >= 300) {
 			throw new Exception(
@@ -400,6 +400,89 @@ class PrcImporter
 			'created' => $created,
 			'updated' => $updated,
 			'total' => count($geojson['features']),
+		];
+	}
+
+	public function importBatch(
+		array $features,
+		int $offset = 0,
+		bool $dryRun = false
+	): array {
+		$created = 0;
+		$updated = 0;
+
+		foreach ($features as $raw) {
+			try {
+				if (!is_array($raw)) {
+					continue;
+				}
+
+				$incomingPoi = $this->mapper->map($raw);
+			} catch (\Throwable $e) {
+				continue;
+			}
+
+			$existingPoi = new Poi();
+
+			if ($existingPoi->checkLatestSourceVersionByRemoteId(
+				'prc',
+				(string)$incomingPoi->remote_source_id,
+				true
+			)) {
+				if (!$this->hasPrcDataChanged(
+					$existingPoi,
+					$incomingPoi
+				)) {
+					continue;
+				}
+
+				if (!$dryRun) {
+					$incomingPoi->content_id = $existingPoi->content_id;
+					$incomingPoi->locale_id = $existingPoi->locale_id;
+					$this->savePrcVersion($incomingPoi);
+				}
+
+				$updated++;
+				continue;
+			}
+
+			$existingPoi = new Poi();
+
+			if (!$existingPoi->checkPermalink(
+				$incomingPoi->permalink,
+				1
+			)) {
+				if (!$dryRun) {
+					$incomingPoi->insert();
+				}
+
+				$created++;
+				continue;
+			}
+
+			$incomingPoi->permalink = $this->makeUniquePermalink(
+				$incomingPoi->permalink
+			);
+
+			$existingPoi = new Poi();
+
+			if (!$existingPoi->checkPermalink(
+				$incomingPoi->permalink,
+				1
+			)) {
+				if (!$dryRun) {
+					$incomingPoi->insert();
+				}
+
+				$created++;
+			}
+		}
+
+		return [
+			'created' => $created,
+			'updated' => $updated,
+			'processed' => count($features),
+			'offset' => $offset
 		];
 	}
 

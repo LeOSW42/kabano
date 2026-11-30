@@ -538,19 +538,270 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 		case 'prc-import':
 			if ($user->rankIsHigher("moderator")) {
 				require_once(
-					$config['abs_root_folder'] . "src/Import/prc.php"
+					$config['abs_root_folder']."src/Import/prc.php"
 				);
 
 				$head['title'] = "Import Pyrénées-Refuges";
 
-				$importer = new \Kabano\Import\PrcImporter();
-				$result = $importer->importAll(false);
+				if (
+					isset($_GET['action'])
+					&& $_GET['action'] === 'start'
+				) {
+					header(
+						'Content-Type: application/json; charset=utf-8'
+					);
+					header('Cache-Control: no-store');
+
+					$tmpFile = null;
+
+					try {
+						if (
+							isset($_SESSION['prc_import_file'])
+							&& is_file($_SESSION['prc_import_file'])
+						) {
+							unlink($_SESSION['prc_import_file']);
+						}
+
+						unset(
+							$_SESSION['prc_import_file'],
+							$_SESSION['prc_import_total'],
+							$_SESSION['prc_import_created'],
+							$_SESSION['prc_import_updated']
+						);
+
+						$fetcher =
+							new \Kabano\Import\PrcFetcher();
+						$geojson = $fetcher->fetchAll();
+
+						if (
+							!isset($geojson['features'])
+							|| !is_array($geojson['features'])
+						) {
+							throw new \RuntimeException(
+								"Format GeoJSON inattendu reçu depuis Pyrenees-refuges."
+							);
+						}
+
+						$tmpFile = tempnam(
+							sys_get_temp_dir(),
+							'kabano-prc-'
+						);
+
+						if ($tmpFile === false) {
+							throw new \RuntimeException(
+								"Impossible de créer le fichier temporaire PRC."
+							);
+						}
+
+						$handle = fopen($tmpFile, 'wb');
+
+						if ($handle === false) {
+							throw new \RuntimeException(
+								"Impossible d’ouvrir le fichier temporaire PRC."
+							);
+						}
+
+						try {
+							foreach ($geojson['features'] as $feature) {
+								$line = json_encode(
+									$feature,
+									JSON_UNESCAPED_UNICODE
+									| JSON_UNESCAPED_SLASHES
+								);
+
+								if ($line === false) {
+									throw new \RuntimeException(
+										"Impossible d’encoder un point PRC."
+									);
+								}
+
+								if (fwrite($handle, $line."\n") === false) {
+									throw new \RuntimeException(
+										"Impossible d’écrire le fichier temporaire PRC."
+									);
+								}
+							}
+						} finally {
+							fclose($handle);
+						}
+
+						$total = count($geojson['features']);
+
+						unset($geojson);
+
+						$_SESSION['prc_import_file'] = $tmpFile;
+						$_SESSION['prc_import_total'] = $total;
+						$_SESSION['prc_import_created'] = 0;
+						$_SESSION['prc_import_updated'] = 0;
+
+						echo json_encode([
+							'state' => 'ready',
+							'total' => $total,
+							'processed' => 0
+						], JSON_UNESCAPED_UNICODE);
+					} catch (\Throwable $e) {
+						if (
+							$tmpFile !== null
+							&& is_file($tmpFile)
+						) {
+							unlink($tmpFile);
+						}
+
+						http_response_code(500);
+
+						echo json_encode([
+							'state' => 'error',
+							'message' => $e->getMessage()
+						], JSON_UNESCAPED_UNICODE);
+					}
+
+					exit;
+				}
+
+				if (
+					isset($_GET['action'])
+					&& $_GET['action'] === 'batch'
+				) {
+					header(
+						'Content-Type: application/json; charset=utf-8'
+					);
+					header('Cache-Control: no-store');
+
+					try {
+						$offset = filter_var(
+							$_GET['offset'] ?? 0,
+							FILTER_VALIDATE_INT
+						);
+
+						if (
+							$offset === false
+							|| $offset < 0
+							|| !isset($_SESSION['prc_import_total'])
+							|| $offset > $_SESSION['prc_import_total']
+						) {
+							throw new \InvalidArgumentException(
+								"Position du lot PRC invalide."
+							);
+						}
+
+						$tmpFile =
+							$_SESSION['prc_import_file'] ?? null;
+
+						if (
+							!is_string($tmpFile)
+							|| !is_file($tmpFile)
+						) {
+							throw new \RuntimeException(
+								"Fichier temporaire PRC introuvable. Relance l’import."
+							);
+						}
+
+						$total = (int)$_SESSION['prc_import_total'];
+						$batchSize = 50;
+						$handle = fopen($tmpFile, 'rb');
+
+						if ($handle === false) {
+							throw new \RuntimeException(
+								"Impossible de lire le fichier temporaire PRC."
+							);
+						}
+
+						$features = [];
+
+						try {
+							for ($lineNumber = 0; $lineNumber < $offset; $lineNumber++) {
+								if (fgets($handle) === false) {
+									throw new \RuntimeException(
+										"Fin inattendue du fichier temporaire PRC."
+									);
+								}
+							}
+
+							for (
+								$lineNumber = 0;
+								$lineNumber < $batchSize
+									&& ($line = fgets($handle)) !== false;
+								$lineNumber++
+							) {
+								$feature = json_decode(
+									$line,
+									true
+								);
+
+								if (!is_array($feature)) {
+									throw new \RuntimeException(
+										"Une ligne du fichier temporaire PRC est invalide."
+									);
+								}
+
+								$features[] = $feature;
+							}
+						} finally {
+							fclose($handle);
+						}
+
+						$importer =
+							new \Kabano\Import\PrcImporter();
+
+						$result = $importer->importBatch(
+							$features,
+							$offset,
+							false
+						);
+
+						$processed =
+							$offset + $result['processed'];
+
+						$_SESSION['prc_import_created'] =
+							($_SESSION['prc_import_created'] ?? 0)
+							+ $result['created'];
+
+						$_SESSION['prc_import_updated'] =
+							($_SESSION['prc_import_updated'] ?? 0)
+							+ $result['updated'];
+
+						$totalCreated =
+							$_SESSION['prc_import_created'];
+						$totalUpdated =
+							$_SESSION['prc_import_updated'];
+
+						$done = $processed >= $total;
+
+						if ($done) {
+							unlink($tmpFile);
+
+							unset(
+								$_SESSION['prc_import_file'],
+								$_SESSION['prc_import_total'],
+								$_SESSION['prc_import_created'],
+								$_SESSION['prc_import_updated']
+							);
+						}
+
+						echo json_encode([
+							'state' => $done ? 'done' : 'running',
+							'processed' => $processed,
+							'total' => $total,
+							'created' => $totalCreated,
+							'updated' => $totalUpdated
+						], JSON_UNESCAPED_UNICODE);
+					} catch (\Throwable $e) {
+						http_response_code(500);
+
+						echo json_encode([
+							'state' => 'error',
+							'message' => $e->getMessage()
+						], JSON_UNESCAPED_UNICODE);
+					}
+
+					exit;
+				}
 
 				include(
-					$config['views_folder'] . "d.admin.prc-import.html"
+					$config['views_folder']
+					."d.admin.prc-import.html"
 				);
-			}
-			else {
+			} else {
 				$notfound = 1;
 			}
 			break;
