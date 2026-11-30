@@ -535,7 +535,8 @@ class Poi
 	            specs.source_id,
 	            specs.remote_source_id,
 	            sources.display_name AS source_name,
-	            sources.website AS source_website
+	            sources.website AS source_website,
+	            sources.license_name
 	        FROM content_locales
 	        INNER JOIN content_versions
 	            ON content_versions.locale_id = content_locales.id
