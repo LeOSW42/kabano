@@ -332,6 +332,7 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 			break;
 		case 'wri-import':
 			if ($user->rankIsHigher("moderator")) {
+				ini_set('memory_limit', '512M');
 				require_once(
 					$config['abs_root_folder']."src/Import/wri.php"
 				);
@@ -362,12 +363,12 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 						}
 
 						$tmpFolder = realpath(
-							$config['public_folder'].'tmp'
+							$config['public_folder'].'cache'
 						);
 
 						if ($tmpFolder === false) {
 							throw new \RuntimeException(
-								"Dossier public/tmp introuvable."
+								"Dossier public/cache introuvable."
 							);
 						}
 
@@ -493,14 +494,8 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 						$_SESSION['wri_import_updated']
 							+= $result['updated'];
 
-						$totalCreated =
-							$_SESSION['wri_import_created'];
-						$totalUpdated =
-							$_SESSION['wri_import_updated'];
-
 						if ($result['done']) {
 							unlink($tmpFile);
-
 							unset(
 								$_SESSION['wri_import_file'],
 								$_SESSION['wri_import_created'],
@@ -514,8 +509,12 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 								: 'running',
 							'processed' => $result['processed'],
 							'total' => $result['total'],
-							'created' => $totalCreated,
-							'updated' => $totalUpdated
+							'created'
+								=> $_SESSION['wri_import_created']
+									?? $result['created'],
+							'updated'
+								=> $_SESSION['wri_import_updated']
+									?? $result['updated']
 						], JSON_UNESCAPED_UNICODE);
 					} catch (\Throwable $e) {
 						http_response_code(500);
