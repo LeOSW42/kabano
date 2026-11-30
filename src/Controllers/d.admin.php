@@ -346,6 +346,25 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 		        $notfound = 1;
 		    }
 		    break;
+		case 'prc-import':
+			if ($user->rankIsHigher("moderator")) {
+				require_once(
+					$config['abs_root_folder'] . "src/Import/prc.php"
+				);
+
+				$head['title'] = "Import Pyrénées-Refuges";
+
+				$importer = new \Kabano\Import\PrcImporter();
+				$result = $importer->importAll(false);
+
+				include(
+					$config['views_folder'] . "d.admin.prc-import.html"
+				);
+			}
+			else {
+				$notfound = 1;
+			}
+			break;
 		case 'duplicate-pois':
 			if ($user->rankIsHigher("moderator")) {
 				require_once($config['models_folder'] . "d.poi_duplicates.php");
