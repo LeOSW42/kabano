@@ -529,7 +529,27 @@ class PrcImporter
 			$incomingParameters = [];
 		}
 
-		$sameValue = static function ($a, $b): bool {
+		$sameValue = static function ($a, $b) use (&$sameValue): bool {
+			if (is_array($a) && is_array($b)) {
+				if (count($a) !== count($b)) {
+					return false;
+				}
+
+				ksort($a);
+				ksort($b);
+
+				foreach ($a as $key => $value) {
+					if (
+						!array_key_exists($key, $b)
+						|| !$sameValue($value, $b[$key])
+					) {
+						return false;
+					}
+				}
+
+				return true;
+			}
+
 			if ($a === null || $b === null) {
 				return $a === $b;
 			}
@@ -541,6 +561,14 @@ class PrcImporter
 			return (string)$a === (string)$b;
 		};
 
+		$sameCoordinate = static function ($a, $b): bool {
+			if (!is_numeric($a) || !is_numeric($b)) {
+				return $a === $b;
+			}
+
+			return abs((float)$a - (float)$b) <= 0.00000001;
+		};
+
 		return
 			!$sameValue($existingPoi->name, $incomingPoi->name)
 			|| !$sameValue($existingPoi->poi_type, $incomingPoi->poi_type)
@@ -548,9 +576,9 @@ class PrcImporter
 				$existingPoi->remote_source_id,
 				$incomingPoi->remote_source_id
 			)
-			|| $existingParameters != $incomingParameters
-			|| !$sameValue($existingPoi->lat, $incomingPoi->lat)
-			|| !$sameValue($existingPoi->lon, $incomingPoi->lon)
+			|| !$sameValue($existingParameters, $incomingParameters)
+			|| !$sameCoordinate($existingPoi->lat, $incomingPoi->lat)
+			|| !$sameCoordinate($existingPoi->lon, $incomingPoi->lon)
 			|| !$sameValue($existingPoi->ele, $incomingPoi->ele);
 	}
 
