@@ -293,173 +293,180 @@ class Poi
 	*****/
 	public function update(): void
 	{
-	    global $user;
-	    global $config;
+		global $user;
+		global $config;
 
-	    if (
-	        !$this->content_id
-	        || !$this->locale_id
-	        || !$this->version_id
-	    ) {
-	        throw new \RuntimeException(
-	            "Impossible de modifier un POI sans identifiants."
-	        );
-	    }
+		if (
+			!$this->content_id
+			|| !$this->locale_id
+			|| !$this->version_id
+		) {
+			throw new \RuntimeException(
+				"Impossible de modifier un POI sans identifiants."
+			);
+		}
 
-	    $con = sql_connect();
+		if (!in_array($this->source_id, ['kab', 'wri'], true)) {
+			throw new \RuntimeException(
+				"Seule une version Kabano ou WRI peut être modifiée."
+			);
+		}
 
-	    pg_query($con, "BEGIN");
+		$con = sql_connect();
 
-	    try {
-	        $currentResult = pg_query_params(
-	            $con,
-	            "SELECT content_versions.version
-	             FROM content_versions
-	             INNER JOIN content_version_poi_specifications specs
-	                 ON specs.content_version_id = content_versions.id
-	             WHERE content_versions.id = $1
-	               AND content_versions.locale_id = $2
-	               AND content_versions.is_archive = FALSE
-	               AND specs.source_id = 'kab'
-	             FOR UPDATE",
-	            [$this->version_id, $this->locale_id]
-	        );
+		pg_query($con, "BEGIN");
 
-	        if (
-	            $currentResult === false
-	            || pg_num_rows($currentResult) !== 1
-	        ) {
-	            throw new \RuntimeException(
-	                "Seule une version Kabano active peut être modifiée."
-	            );
-	        }
+		try {
+			$currentResult = pg_query_params(
+				$con,
+				"SELECT content_versions.version
+				 FROM content_versions
+				 INNER JOIN content_version_poi_specifications specs
+					 ON specs.content_version_id = content_versions.id
+				 WHERE content_versions.id = $1
+				   AND content_versions.locale_id = $2
+				   AND content_versions.is_archive = FALSE
+				   AND specs.source_id = $3
+				 FOR UPDATE",
+				[
+					$this->version_id,
+					$this->locale_id,
+					$this->source_id
+				]
+			);
 
-	        // Archive uniquement la version Kabano actuellement chargée.
-	        // Les versions actives provenant d'autres sources restent inchangées.
-	        $archived = pg_query_params(
-	            $con,
-	            "UPDATE content_versions
-	             SET is_archive = TRUE
-	             WHERE id = $1
-	               AND locale_id = $2
-	               AND is_archive = FALSE",
-	            [$this->version_id, $this->locale_id]
-	        );
+			if (
+				$currentResult === false
+				|| pg_num_rows($currentResult) !== 1
+			) {
+				throw new \RuntimeException(
+					"Seule une version active de la source peut être modifiée."
+				);
+			}
 
-	        if ($archived === false) {
-	            throw new \RuntimeException(pg_last_error($con));
-	        }
+			$archived = pg_query_params(
+				$con,
+				"UPDATE content_versions
+				 SET is_archive = TRUE
+				 WHERE id = $1
+				   AND locale_id = $2
+				   AND is_archive = FALSE",
+				[$this->version_id, $this->locale_id]
+			);
 
-	        // Les numéros de version sont uniques dans la locale,
-	        // quelle que soit la source.
-	        $maxResult = pg_query_params(
-	            $con,
-	            "SELECT COALESCE(MAX(version), -1) AS max_version
-	             FROM content_versions
-	             WHERE locale_id = $1",
-	            [$this->locale_id]
-	        );
+			if ($archived === false) {
+				throw new \RuntimeException(pg_last_error($con));
+			}
 
-	        if ($maxResult === false) {
-	            throw new \RuntimeException(pg_last_error($con));
-	        }
+			$maxResult = pg_query_params(
+				$con,
+				"SELECT COALESCE(MAX(version), -1) AS max_version
+				 FROM content_versions
+				 WHERE locale_id = $1",
+				[$this->locale_id]
+			);
 
-	        $nextVersion =
-	            (int)pg_fetch_assoc($maxResult)['max_version'] + 1;
+			if ($maxResult === false) {
+				throw new \RuntimeException(pg_last_error($con));
+			}
 
-	        $versionResult = pg_query_params(
-	            $con,
-	            "INSERT INTO content_versions
-	                (version, update_date, is_archive, name, content, locale_id)
-	             VALUES ($1, $2, FALSE, $3, $4, $5)
-	             RETURNING id",
-	            [
-	                $nextVersion,
-	                date('r'),
-	                $this->name,
-	                $this->parameters,
-	                $this->locale_id
-	            ]
-	        );
+			$nextVersion =
+				(int)pg_fetch_assoc($maxResult)['max_version'] + 1;
 
-	        if ($versionResult === false) {
-	            throw new \RuntimeException(pg_last_error($con));
-	        }
+			$versionResult = pg_query_params(
+				$con,
+				"INSERT INTO content_versions
+					(version, update_date, is_archive, name, content, locale_id)
+				 VALUES ($1, $2, FALSE, $3, $4, $5)
+				 RETURNING id",
+				[
+					$nextVersion,
+					date('r'),
+					$this->name,
+					$this->parameters,
+					$this->locale_id
+				]
+			);
 
-	        $this->version_id = pg_fetch_assoc($versionResult)['id'];
-	        $this->version = $nextVersion;
-	        $this->source_id = 'kab';
+			if ($versionResult === false) {
+				throw new \RuntimeException(pg_last_error($con));
+			}
 
-	        $specResult = pg_query_params(
-	            $con,
-	            "INSERT INTO content_version_poi_specifications
-	                (content_version_id, geom, source_id, remote_source_id)
-	             VALUES (
-	                $1,
-	                ST_SetSRID(ST_MakePoint($2, $3, $4), 4326),
-	                'kab',
-	                NULL
-	             )",
-	            [
-	                $this->version_id,
-	                $this->lon,
-	                $this->lat,
-	                $this->ele ?? 0
-	            ]
-	        );
+			$this->version_id = pg_fetch_assoc($versionResult)['id'];
+			$this->version = $nextVersion;
 
-	        if ($specResult === false) {
-	            throw new \RuntimeException(pg_last_error($con));
-	        }
+			$specResult = pg_query_params(
+				$con,
+				"INSERT INTO content_version_poi_specifications
+					(content_version_id, geom, source_id, remote_source_id)
+				 VALUES (
+					$1,
+					ST_SetSRID(ST_MakePoint($2, $3, $4), 4326),
+					$5,
+					$6
+				 )",
+				[
+					$this->version_id,
+					$this->lon,
+					$this->lat,
+					$this->ele ?? 0,
+					$this->source_id,
+					$this->remote_source_id
+				]
+			);
 
-	        $contentResult = pg_query_params(
-	            $con,
-	            "UPDATE contents
-	             SET is_commentable = $1,
-	                 poi_type = $2
-	             WHERE id = $3",
-	            [
-	                $this->is_commentable ? 't' : 'f',
-	                $this->poi_type,
-	                $this->content_id
-	            ]
-	        );
+			if ($specResult === false) {
+				throw new \RuntimeException(pg_last_error($con));
+			}
 
-	        if ($contentResult === false) {
-	            throw new \RuntimeException(pg_last_error($con));
-	        }
+			$contentResult = pg_query_params(
+				$con,
+				"UPDATE contents
+				 SET is_commentable = $1,
+					 poi_type = $2
+				 WHERE id = $3",
+				[
+					$this->is_commentable ? 't' : 'f',
+					$this->poi_type,
+					$this->content_id
+				]
+			);
 
-	        $contributorResult = pg_query_params(
-	            $con,
-	            "INSERT INTO content_contributors (content, contributor)
-	             VALUES ($1, $2)
-	             ON CONFLICT (content, contributor) DO NOTHING",
-	            [$this->locale_id, $user->id]
-	        );
+			if ($contentResult === false) {
+				throw new \RuntimeException(pg_last_error($con));
+			}
 
-	        if ($contributorResult === false) {
-	            throw new \RuntimeException(pg_last_error($con));
-	        }
+			$contributorResult = pg_query_params(
+				$con,
+				"INSERT INTO content_contributors (content, contributor)
+				 VALUES ($1, $2)
+				 ON CONFLICT (content, contributor) DO NOTHING",
+				[$this->locale_id, $user->id]
+			);
 
-	        if (pg_query($con, "COMMIT") === false) {
-	            throw new \RuntimeException(pg_last_error($con));
-	        }
-	    } catch (\Throwable $e) {
-	        pg_query($con, "ROLLBACK");
-	        throw $e;
-	    } finally {
-	        pg_close($con);
-	    }
+			if ($contributorResult === false) {
+				throw new \RuntimeException(pg_last_error($con));
+			}
 
-	    error_log(
-	        date('r')
-	        ." \t".$user->name
-	        ." (".$user->id.")"
-	        ." \tUPDATE"
-	        ." \tEdit POI '".$this->permalink."'\r\n",
-	        3,
-	        $config['logs_folder'].'poi.log'
-	    );
+			if (pg_query($con, "COMMIT") === false) {
+				throw new \RuntimeException(pg_last_error($con));
+			}
+		} catch (\Throwable $e) {
+			pg_query($con, "ROLLBACK");
+			throw $e;
+		} finally {
+			pg_close($con);
+		}
+
+		error_log(
+			date('r')
+			." \t".$user->name
+			." (".$user->id.")"
+			." \tUPDATE"
+			." \tEdit POI '".$this->permalink."'\r\n",
+			3,
+			$config['logs_folder'].'poi.log'
+		);
 	}
 
 	/*****

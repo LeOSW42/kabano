@@ -258,49 +258,280 @@ class WriImporter
             throw new Exception("Format GeoJSON inattendu");
         }
 
-        $raws = $geojson['features'];
-
         $created = 0;
         $updated = 0;
 
-        foreach ($raws as $raw) {
-
+        foreach ($geojson['features'] as $raw) {
             try {
-                $poi = $this->mapper->map($raw);
+                $incomingPoi = $this->mapper->map($raw);
             } catch (\Exception $e) {
-                continue; // Type non supporté
+                continue;
             }
 
-            // Vérifier si un POI existe déjà
-            $existing = new Poi();
-            if ($existing->checkPermalink($poi->permalink, 1)) {
+            // Chercher une version WRI active pour ce permalink.
+            $wriPoi = new Poi();
+
+            if ($wriPoi->checkLatestSourceVersion(
+                $incomingPoi->permalink,
+                'wri',
+                true
+            )) {
+                // Seules les données de la version WRI sont comparées.
+                if (!$this->hasWriDataChanged($wriPoi, $incomingPoi)) {
+                    continue;
+                }
 
                 if (!$dryRun) {
-                    $existing->lat = $poi->lat;
-                    $existing->lon = $poi->lon;
-                    $existing->ele = $poi->ele;
-                    $existing->parameters = $poi->parameters;
-                    $existing->poi_type = $poi->poi_type;
-                    $existing->source_id = 'wri';
-                    $existing->remote_source_id = $poi->remote_source_id;
-                    $existing->update();
+                    $incomingPoi->content_id = $wriPoi->content_id;
+                    $incomingPoi->locale_id = $wriPoi->locale_id;
+
+                    $this->saveWriVersion($incomingPoi);
                 }
 
                 $updated++;
-            } else {
+                continue;
+            }
 
+            // Aucune version WRI active : rechercher si le contenu existe
+            // déjà sous ce permalink, quelle que soit sa source.
+            $existingPoi = new Poi();
+
+            if ($existingPoi->checkPermalink($incomingPoi->permalink, 1)) {
                 if (!$dryRun) {
-                    $poi->insert();
+                    // Créer la version WRI sans archiver la version existante.
+                    $incomingPoi->content_id = $existingPoi->content_id;
+                    $incomingPoi->locale_id = $existingPoi->locale_id;
+
+                    $this->saveWriVersion($incomingPoi);
                 }
 
-                $created++;
+                $updated++;
+                continue;
             }
+
+            // Aucun contenu avec ce permalink : créer un nouveau POI WRI.
+            if (!$dryRun) {
+                $incomingPoi->insert();
+            }
+
+            $created++;
         }
 
         return [
             'created' => $created,
             'updated' => $updated,
-            'total'   => count($raws),
+            'total' => count($geojson['features']),
         ];
+    }
+
+    private function hasWriDataChanged(Poi $existingPoi, Poi $incomingPoi): bool
+    {
+        $existingParameters = $existingPoi->parameters;
+
+        if (!is_array($existingParameters)) {
+            $existingParameters = json_decode(
+                (string)$existingParameters,
+                true
+            );
+        }
+
+        $incomingParameters = json_decode(
+            (string)$incomingPoi->parameters,
+            true
+        );
+
+        if (!is_array($existingParameters)) {
+            $existingParameters = [];
+        }
+
+        if (!is_array($incomingParameters)) {
+            $incomingParameters = [];
+        }
+
+        $sameValue = static function ($a, $b): bool {
+            if ($a === null || $b === null) {
+                return $a === $b;
+            }
+
+            if (is_numeric($a) && is_numeric($b)) {
+                return (float)$a === (float)$b;
+            }
+
+            return (string)$a === (string)$b;
+        };
+
+        return
+            !$sameValue($existingPoi->name, $incomingPoi->name)
+            || !$sameValue($existingPoi->poi_type, $incomingPoi->poi_type)
+            || !$sameValue(
+                $existingPoi->remote_source_id,
+                $incomingPoi->remote_source_id
+            )
+            || $existingParameters != $incomingParameters
+            || !$sameValue($existingPoi->lat, $incomingPoi->lat)
+            || !$sameValue($existingPoi->lon, $incomingPoi->lon)
+            || !$sameValue($existingPoi->ele, $incomingPoi->ele);
+    }
+
+    private function saveWriVersion(Poi $poi): void
+    {
+        global $user;
+
+        if (
+            !$poi->content_id
+            || !$poi->locale_id
+            || $poi->source_id !== 'wri'
+        ) {
+            throw new \RuntimeException(
+                "Impossible de créer une version WRI sans identifiants valides."
+            );
+        }
+
+        $con = \Kabano\sql_connect();
+
+        if (pg_query($con, "BEGIN") === false) {
+            $error = pg_last_error($con);
+            pg_close($con);
+            throw new \RuntimeException($error);
+        }
+
+        try {
+            // Verrouiller la locale pour éviter deux versions simultanées.
+            $localeResult = pg_query_params(
+                $con,
+                "SELECT id
+                 FROM content_locales
+                 WHERE id = $1
+                 FOR UPDATE",
+                [$poi->locale_id]
+            );
+
+            if (
+                $localeResult === false
+                || pg_num_rows($localeResult) !== 1
+            ) {
+                throw new \RuntimeException(
+                    "Locale du POI introuvable."
+                );
+            }
+
+            // Archiver uniquement les versions WRI actives.
+            // Les versions actives des autres sources restent intactes.
+            $archiveResult = pg_query_params(
+                $con,
+                "UPDATE content_versions
+                 SET is_archive = TRUE
+                 WHERE locale_id = $1
+                   AND is_archive = FALSE
+                   AND id IN (
+                       SELECT specs.content_version_id
+                       FROM content_version_poi_specifications specs
+                       WHERE specs.source_id = 'wri'
+                   )",
+                [$poi->locale_id]
+            );
+
+            if ($archiveResult === false) {
+                throw new \RuntimeException(pg_last_error($con));
+            }
+
+            $maxResult = pg_query_params(
+                $con,
+                "SELECT COALESCE(MAX(version), -1) AS max_version
+                 FROM content_versions
+                 WHERE locale_id = $1",
+                [$poi->locale_id]
+            );
+
+            if ($maxResult === false) {
+                throw new \RuntimeException(pg_last_error($con));
+            }
+
+            $nextVersion =
+                (int)pg_fetch_assoc($maxResult)['max_version'] + 1;
+
+            $versionResult = pg_query_params(
+                $con,
+                "INSERT INTO content_versions
+                    (version, update_date, is_archive, name, content, locale_id)
+                 VALUES ($1, $2, FALSE, $3, $4, $5)
+                 RETURNING id",
+                [
+                    $nextVersion,
+                    date('r'),
+                    $poi->name,
+                    $poi->parameters,
+                    $poi->locale_id
+                ]
+            );
+
+            if ($versionResult === false) {
+                throw new \RuntimeException(pg_last_error($con));
+            }
+
+            $poi->version_id = pg_fetch_assoc($versionResult)['id'];
+            $poi->version = $nextVersion;
+
+            $specResult = pg_query_params(
+                $con,
+                "INSERT INTO content_version_poi_specifications
+                    (content_version_id, geom, source_id, remote_source_id)
+                 VALUES (
+                    $1,
+                    ST_SetSRID(ST_MakePoint($2, $3, $4), 4326),
+                    'wri',
+                    $5
+                 )",
+                [
+                    $poi->version_id,
+                    $poi->lon,
+                    $poi->lat,
+                    $poi->ele ?? 0,
+                    $poi->remote_source_id
+                ]
+            );
+
+            if ($specResult === false) {
+                throw new \RuntimeException(pg_last_error($con));
+            }
+
+            $contentResult = pg_query_params(
+                $con,
+                "UPDATE contents
+                 SET is_commentable = $1,
+                     poi_type = $2
+                 WHERE id = $3",
+                [
+                    $poi->is_commentable ? 't' : 'f',
+                    $poi->poi_type,
+                    $poi->content_id
+                ]
+            );
+
+            if ($contentResult === false) {
+                throw new \RuntimeException(pg_last_error($con));
+            }
+
+            $contributorResult = pg_query_params(
+                $con,
+                "INSERT INTO content_contributors (content, contributor)
+                 VALUES ($1, $2)
+                 ON CONFLICT (content, contributor) DO NOTHING",
+                [$poi->locale_id, $user->id]
+            );
+
+            if ($contributorResult === false) {
+                throw new \RuntimeException(pg_last_error($con));
+            }
+
+            if (pg_query($con, "COMMIT") === false) {
+                throw new \RuntimeException(pg_last_error($con));
+            }
+        } catch (\Throwable $e) {
+            pg_query($con, "ROLLBACK");
+            throw $e;
+        } finally {
+            pg_close($con);
+        }
     }
 }
