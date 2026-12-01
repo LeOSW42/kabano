@@ -39,6 +39,14 @@
 								<div>
 									<h2>
 										<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_a'])?>" target="_blank">
+											<?php if (!empty($pair['poi_type_a'])) { ?>
+												<img
+													class="duplicate-poi-icon"
+													src="<?=$config['views_url']?>img/<?=rawurlencode($pair['poi_type_a'])?>.svg"
+													alt=""
+													title="<?=htmlspecialchars($poi_types[$pair['poi_type_a']][1] ?? $pair['poi_type_a'], ENT_QUOTES, 'UTF-8')?>"
+												>
+											<?php } ?>
 											<?=htmlspecialchars($pair['name_a'])?>
 										</a>
 									</h2>
@@ -49,6 +57,14 @@
 								<div>
 									<h2>
 										<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_b'])?>" target="_blank">
+											<?php if (!empty($pair['poi_type_b'])) { ?>
+												<img
+													class="duplicate-poi-icon"
+													src="<?=$config['views_url']?>img/<?=rawurlencode($pair['poi_type_b'])?>.svg"
+													alt=""
+													title="<?=htmlspecialchars($poi_types[$pair['poi_type_b']][1] ?? $pair['poi_type_b'], ENT_QUOTES, 'UTF-8')?>"
+												>
+											<?php } ?>
 											<?=htmlspecialchars($pair['name_b'])?>
 										</a>
 									</h2>

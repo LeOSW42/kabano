@@ -139,6 +139,20 @@
 	color: #900;
 }
 
+.duplicate-pois h2 a {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: inherit;
+}
+
+.duplicate-poi-icon {
+	width: 24px;
+	height: 24px;
+	object-fit: contain;
+	vertical-align: middle;
+}
+
 @media (max-width: 600px) {
 	.duplicate-pair {
 		width: 100%;
