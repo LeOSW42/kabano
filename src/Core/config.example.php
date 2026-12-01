@@ -78,4 +78,4 @@ $config['SQL_db'] = "postgres";
 *****/
 
 $config['admin_mail'] = "leo@kabano.org";
-$config['bot_mail'] = "robot@kabano.com";
+$config['bot_mail'] = "robot@kabano.org";
