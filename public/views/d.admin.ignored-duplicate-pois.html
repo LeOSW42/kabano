@@ -6,77 +6,151 @@
 	<body>
 		<?php include('blocks/d.nav.html'); ?>
 
-		<section>
-			<h1><?=$head['title']?></h1>
-
-			<p>
-				Ces paires de POI ne sont plus proposées parmi les doublons détectés.
-				Vous pouvez les réactiver en les retirant de cette liste.
-			</p>
-
-			<p>
-				<a href="<?=$config['rel_root_folder']?>admin/duplicate-pois">
-					Retour aux doublons détectés
-				</a>
-			</p>
+		<section class="duplicate-admin">
+			<header class="duplicate-page-header">
+				<h1><?=$head['title']?></h1>
+				<p>
+					Ces paires de POI ont été écartées de la détection.
+					Vous pouvez les réactiver en les retirant de cette liste.
+				</p>
+			</header>
 
 			<?php if (!empty($ignored_duplicate_message)) { ?>
-				<p class="duplicate-message">
+				<p class="duplicate-message" role="status">
 					<?=htmlspecialchars($ignored_duplicate_message, ENT_QUOTES, 'UTF-8')?>
 				</p>
 			<?php } ?>
 
 			<?php if (!empty($ignored_duplicate_error)) { ?>
-				<p class="duplicate-error">
+				<p class="duplicate-error" role="alert">
 					<?=htmlspecialchars($ignored_duplicate_error, ENT_QUOTES, 'UTF-8')?>
 				</p>
 			<?php } ?>
 
-			<?php if (empty($ignored_duplicates)) { ?>
-				<p>Aucun doublon ignoré.</p>
-			<?php } else { ?>
-				<p><?=count($ignored_duplicates)?> paire(s) ignorée(s).</p>
+			<nav class="duplicate-toolbar" aria-label="Navigation des doublons">
+				<a
+					href="<?=$config['rel_root_folder']?>admin/duplicate-pois"
+					class="duplicate-button duplicate-button-secondary"
+				>
+					<i class="fas fa-arrow-left" aria-hidden="true"></i>
+					Retour aux doublons détectés
+				</a>
+			</nav>
 
+			<div class="duplicate-results-heading">
+				<h2>Doublons ignorés</h2>
+				<span class="duplicate-count">
+					<?=count($ignored_duplicates)?>
+					<?=count($ignored_duplicates) === 1 ? 'paire' : 'paires'?>
+				</span>
+			</div>
+
+			<?php if (empty($ignored_duplicates)) { ?>
+				<div class="duplicate-empty">
+					<i class="fas fa-check-circle" aria-hidden="true"></i>
+					<p>Aucun doublon ignoré.</p>
+				</div>
+			<?php } else { ?>
 				<div class="duplicate-list">
 					<?php foreach ($ignored_duplicates as $pair) { ?>
 						<article class="duplicate-pair">
 							<div class="duplicate-pois">
-								<div>
-									<h2>
+								<section class="duplicate-poi">
+									<h3>
 										<?php if (!empty($pair['permalink_low'])) { ?>
-											<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_low'])?>" target="_blank">
-												<?=htmlspecialchars($pair['name_low'] ?? 'POI indisponible', ENT_QUOTES, 'UTF-8')?>
+											<a
+												href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_low'])?>"
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												<?=htmlspecialchars(
+													$pair['name_low'] ?? 'POI indisponible',
+													ENT_QUOTES,
+													'UTF-8'
+												)?>
 											</a>
 										<?php } else { ?>
-											<?=htmlspecialchars($pair['name_low'] ?? 'POI indisponible', ENT_QUOTES, 'UTF-8')?>
+											<?=htmlspecialchars(
+												$pair['name_low'] ?? 'POI indisponible',
+												ENT_QUOTES,
+												'UTF-8'
+											)?>
 										<?php } ?>
-									</h2>
-									<p>POI #<?=htmlspecialchars($pair['poi_id_low'], ENT_QUOTES, 'UTF-8')?></p>
-								</div>
+									</h3>
 
-								<div>
-									<h2>
+									<dl class="duplicate-poi-details">
+										<div>
+											<dt>Identifiant</dt>
+											<dd>
+												#<?=htmlspecialchars(
+													$pair['poi_id_low'],
+													ENT_QUOTES,
+													'UTF-8'
+												)?>
+											</dd>
+										</div>
+									</dl>
+								</section>
+
+								<div class="duplicate-versus" aria-hidden="true">↔</div>
+
+								<section class="duplicate-poi">
+									<h3>
 										<?php if (!empty($pair['permalink_high'])) { ?>
-											<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_high'])?>" target="_blank">
-												<?=htmlspecialchars($pair['name_high'] ?? 'POI indisponible', ENT_QUOTES, 'UTF-8')?>
+											<a
+												href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_high'])?>"
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												<?=htmlspecialchars(
+													$pair['name_high'] ?? 'POI indisponible',
+													ENT_QUOTES,
+													'UTF-8'
+												)?>
 											</a>
 										<?php } else { ?>
-											<?=htmlspecialchars($pair['name_high'] ?? 'POI indisponible', ENT_QUOTES, 'UTF-8')?>
+											<?=htmlspecialchars(
+												$pair['name_high'] ?? 'POI indisponible',
+												ENT_QUOTES,
+												'UTF-8'
+											)?>
 										<?php } ?>
-									</h2>
-									<p>POI #<?=htmlspecialchars($pair['poi_id_high'], ENT_QUOTES, 'UTF-8')?></p>
-								</div>
+									</h3>
+
+									<dl class="duplicate-poi-details">
+										<div>
+											<dt>Identifiant</dt>
+											<dd>
+												#<?=htmlspecialchars(
+													$pair['poi_id_high'],
+													ENT_QUOTES,
+													'UTF-8'
+												)?>
+											</dd>
+										</div>
+									</dl>
+								</section>
 							</div>
 
 							<form method="post" class="duplicate-actions">
 								<input type="hidden" name="action" value="remove">
-								<input type="hidden" name="id_low" value="<?=htmlspecialchars($pair['poi_id_low'], ENT_QUOTES, 'UTF-8')?>">
-								<input type="hidden" name="id_high" value="<?=htmlspecialchars($pair['poi_id_high'], ENT_QUOTES, 'UTF-8')?>">
+								<input
+									type="hidden"
+									name="id_low"
+									value="<?=htmlspecialchars($pair['poi_id_low'], ENT_QUOTES, 'UTF-8')?>"
+								>
+								<input
+									type="hidden"
+									name="id_high"
+									value="<?=htmlspecialchars($pair['poi_id_high'], ENT_QUOTES, 'UTF-8')?>"
+								>
 
 								<button
 									type="submit"
-									onclick="return confirm('Retirer cette paire de la liste d’ignorage ?')"
+									class="duplicate-button duplicate-button-primary"
+									onclick="return confirm('Réactiver cette paire dans la détection des doublons ?')"
 								>
+									<i class="fas fa-undo" aria-hidden="true"></i>
 									Réactiver cette paire
 								</button>
 							</form>
