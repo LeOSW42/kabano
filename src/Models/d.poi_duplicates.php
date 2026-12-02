@@ -191,6 +191,91 @@ class PoiDuplicates
         }
     }
 
+    public function listDismissed(): array
+    {
+        $con = sql_connect();
+
+        try {
+            $result = $this->query(
+                $con,
+                "SELECT
+                    decisions.poi_id_low,
+                    decisions.poi_id_high,
+                    decisions.created_by,
+                    poi_low.permalink AS permalink_low,
+                    poi_low.name AS name_low,
+                    poi_high.permalink AS permalink_high,
+                    poi_high.name AS name_high
+                FROM poi_duplicate_decisions decisions
+                LEFT JOIN LATERAL (
+                    SELECT
+                        contents.permalink,
+                        content_versions.name
+                    FROM contents
+                    INNER JOIN content_locales
+                        ON content_locales.content_id = contents.id
+                    INNER JOIN content_versions
+                        ON content_versions.locale_id = content_locales.id
+                    WHERE contents.id = decisions.poi_id_low
+                        AND contents.type = 'poi'
+                        AND content_versions.is_archive = FALSE
+                    ORDER BY
+                        content_versions.update_date DESC,
+                        content_versions.id DESC
+                    LIMIT 1
+                ) poi_low ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        contents.permalink,
+                        content_versions.name
+                    FROM contents
+                    INNER JOIN content_locales
+                        ON content_locales.content_id = contents.id
+                    INNER JOIN content_versions
+                        ON content_versions.locale_id = content_locales.id
+                    WHERE contents.id = decisions.poi_id_high
+                        AND contents.type = 'poi'
+                        AND content_versions.is_archive = FALSE
+                    ORDER BY
+                        content_versions.update_date DESC,
+                        content_versions.id DESC
+                    LIMIT 1
+                ) poi_high ON TRUE
+                ORDER BY
+                    decisions.poi_id_low,
+                    decisions.poi_id_high"
+            );
+
+            $decisions = [];
+
+            while ($row = pg_fetch_assoc($result)) {
+                $decisions[] = $row;
+            }
+
+            return $decisions;
+        } finally {
+            pg_close($con);
+        }
+    }
+
+    public function removeDismissed(int $idA, int $idB): void
+    {
+        [$low, $high] = $this->orderedIds($idA, $idB);
+        $con = sql_connect();
+
+        try {
+            $this->query(
+                $con,
+                "DELETE FROM poi_duplicate_decisions
+                WHERE poi_id_low = $1
+                    AND poi_id_high = $2",
+                [$low, $high]
+            );
+        } finally {
+            pg_close($con);
+        }
+    }
+
     /**
      * Fusionne $removeId dans $keepId.
      *

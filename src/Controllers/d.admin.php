@@ -969,6 +969,77 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 				$notfound = 1;
 			}
 			break;
+		case 'ignored-duplicate-pois':
+			if ($user->rankIsHigher("moderator")) {
+				require_once(
+					$config['models_folder']."d.poi_duplicates.php"
+				);
+
+				$head['title'] = "Doublons ignorés";
+				$head['css'] = "d.index.css;d.admin.css";
+				$ignored_duplicate_message = null;
+				$ignored_duplicate_error = null;
+				$duplicates_model = new \Kabano\PoiDuplicates();
+
+				if (
+					$_SERVER['REQUEST_METHOD'] === 'POST'
+					&& ($_POST['action'] ?? '') === 'remove'
+				) {
+					$idLow = filter_var(
+						$_POST['id_low'] ?? null,
+						FILTER_VALIDATE_INT
+					);
+					$idHigh = filter_var(
+						$_POST['id_high'] ?? null,
+						FILTER_VALIDATE_INT
+					);
+
+					try {
+						if (
+							$idLow === false
+							|| $idHigh === false
+							|| $idLow === null
+							|| $idHigh === null
+							|| $idLow < 1
+							|| $idHigh < 1
+							|| $idLow === $idHigh
+						) {
+							throw new \InvalidArgumentException(
+								"Identifiants de POI invalides."
+							);
+						}
+
+						$duplicates_model->removeDismissed(
+							(int)$idLow,
+							(int)$idHigh
+						);
+
+						unset($_SESSION['poi_duplicates_cache']);
+
+						$ignored_duplicate_message =
+							"Cette paire a été retirée de la liste d’ignorage.";
+					} catch (\Throwable $e) {
+						error_log(
+							"Erreur de suppression d’un doublon ignoré : "
+							.$e->getMessage()
+						);
+
+						$ignored_duplicate_error =
+							"La suppression n’a pas pu être effectuée.";
+					}
+				}
+
+				$ignored_duplicates =
+					$duplicates_model->listDismissed();
+
+				include(
+					$config['views_folder']
+					."d.admin.ignored-duplicate-pois.html"
+				);
+			} else {
+				$notfound = 1;
+			}
+			break;
 		default:
 			$notfound = 1;
 		break;

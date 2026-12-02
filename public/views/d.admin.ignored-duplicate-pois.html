@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+	<?php include('blocks/d.head.html'); ?>
+
+	<body>
+		<?php include('blocks/d.nav.html'); ?>
+
+		<section>
+			<h1><?=$head['title']?></h1>
+
+			<p>
+				Ces paires de POI ne sont plus proposées parmi les doublons détectés.
+				Vous pouvez les réactiver en les retirant de cette liste.
+			</p>
+
+			<p>
+				<a href="<?=$config['rel_root_folder']?>admin/duplicate-pois">
+					Retour aux doublons détectés
+				</a>
+			</p>
+
+			<?php if (!empty($ignored_duplicate_message)) { ?>
+				<p class="duplicate-message">
+					<?=htmlspecialchars($ignored_duplicate_message, ENT_QUOTES, 'UTF-8')?>
+				</p>
+			<?php } ?>
+
+			<?php if (!empty($ignored_duplicate_error)) { ?>
+				<p class="duplicate-error">
+					<?=htmlspecialchars($ignored_duplicate_error, ENT_QUOTES, 'UTF-8')?>
+				</p>
+			<?php } ?>
+
+			<?php if (empty($ignored_duplicates)) { ?>
+				<p>Aucun doublon ignoré.</p>
+			<?php } else { ?>
+				<p><?=count($ignored_duplicates)?> paire(s) ignorée(s).</p>
+
+				<div class="duplicate-list">
+					<?php foreach ($ignored_duplicates as $pair) { ?>
+						<article class="duplicate-pair">
+							<div class="duplicate-pois">
+								<div>
+									<h2>
+										<?php if (!empty($pair['permalink_low'])) { ?>
+											<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_low'])?>" target="_blank">
+												<?=htmlspecialchars($pair['name_low'] ?? 'POI indisponible', ENT_QUOTES, 'UTF-8')?>
+											</a>
+										<?php } else { ?>
+											<?=htmlspecialchars($pair['name_low'] ?? 'POI indisponible', ENT_QUOTES, 'UTF-8')?>
+										<?php } ?>
+									</h2>
+									<p>POI #<?=htmlspecialchars($pair['poi_id_low'], ENT_QUOTES, 'UTF-8')?></p>
+								</div>
+
+								<div>
+									<h2>
+										<?php if (!empty($pair['permalink_high'])) { ?>
+											<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($pair['permalink_high'])?>" target="_blank">
+												<?=htmlspecialchars($pair['name_high'] ?? 'POI indisponible', ENT_QUOTES, 'UTF-8')?>
+											</a>
+										<?php } else { ?>
+											<?=htmlspecialchars($pair['name_high'] ?? 'POI indisponible', ENT_QUOTES, 'UTF-8')?>
+										<?php } ?>
+									</h2>
+									<p>POI #<?=htmlspecialchars($pair['poi_id_high'], ENT_QUOTES, 'UTF-8')?></p>
+								</div>
+							</div>
+
+							<form method="post" class="duplicate-actions">
+								<input type="hidden" name="action" value="remove">
+								<input type="hidden" name="id_low" value="<?=htmlspecialchars($pair['poi_id_low'], ENT_QUOTES, 'UTF-8')?>">
+								<input type="hidden" name="id_high" value="<?=htmlspecialchars($pair['poi_id_high'], ENT_QUOTES, 'UTF-8')?>">
+
+								<button
+									type="submit"
+									onclick="return confirm('Retirer cette paire de la liste d’ignorage ?')"
+								>
+									Réactiver cette paire
+								</button>
+							</form>
+						</article>
+					<?php } ?>
+				</div>
+			<?php } ?>
+		</section>
+
+		<?php include('blocks/d.footer.html'); ?>
+	</body>
+</html>
