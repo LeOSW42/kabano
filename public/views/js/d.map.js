@@ -94,14 +94,18 @@ $(document).ready(function() {
 	function buildPoiVectorIcon(properties, zoom) {
 		var type = (properties && (properties.type || properties.poi_type || properties.poiType)) || "default";
 		var style = getPoiStyle(type);
+		var isUsable = Number(properties && properties.b_usable) === 2;
+		var color = isUsable ? "#777777" : style.color;
 		var scale = 1;
+
 		if (zoom === 8) {
 			scale = 1.2;
 		} else if (zoom >= 9) {
 			scale = 1.4;
 		}
+
 		var size = Math.max(1, Math.round(style.size * scale));
-		var iconUrl = svgDataUriFor(style.color, size, style.shape);
+		var iconUrl = svgDataUriFor(color, size, style.shape);
 
 		return L.icon({
 			iconUrl: iconUrl,
@@ -245,29 +249,32 @@ $(document).ready(function() {
 	// ---------------------------------------------------------
 
 	function loadVisiblePois() {
-		if (mymap.getZoom() < 10)
+		if (mymap.getZoom() < 10) {
 			return;
+		}
 
 		var b = mymap.getBounds();
 		var currentZoom = mymap.getZoom();
 
-		// helper local : construit un L.Icon en fonction du type et du zoom
-		function getMarkerIconFor(type, zoom) {
-		    var baseSize = 16;
-		    if (window.poi_style_map && window.poi_style_map[type] && window.poi_style_map[type].size) {
-		        baseSize = window.poi_style_map[type].size;
-		    }
+		function getMarkerIconFor(type, zoom, isUsable) {
+			var baseSize = 16;
 
-		    var size = zoom > 11
-		        ? Math.round(baseSize * 2)
-		        : Math.round(baseSize * 1.5);
+			if (window.poi_style_map && window.poi_style_map[type] && window.poi_style_map[type].size) {
+				baseSize = window.poi_style_map[type].size;
+			}
 
-		    return L.icon({
-		        iconUrl: window.poi_style_map[type].icon || window.poi_style_map["default"].icon,
-		        iconSize: [size, size],
-		        iconAnchor: [Math.floor(size / 2), Math.floor(size / 2)],
-		        popupAnchor: [0, -size]
-		    });
+			var size = zoom > 11
+				? Math.round(baseSize * 2)
+				: Math.round(baseSize * 1.5);
+			var icon = window.poi_style_map[type] || window.poi_style_map["default"];
+
+			return L.icon({
+				iconUrl: icon.icon,
+				iconSize: [size, size],
+				iconAnchor: [Math.floor(size / 2), Math.floor(size / 2)],
+				popupAnchor: [0, -size],
+				className: isUsable ? "poi-icon-monochrome" : ""
+			});
 		}
 
 		$.getJSON(
@@ -282,7 +289,11 @@ $(document).ready(function() {
 				poiLayer.clearLayers();
 
 				pois.forEach(function(poi) {
-					var markerIcon = getMarkerIconFor(poi.type, currentZoom);
+					var markerIcon = getMarkerIconFor(
+						poi.type,
+						currentZoom,
+						Number(poi.b_usable) === 2
+					);
 
 					var marker = L.marker(
 						[poi.lat, poi.lon],

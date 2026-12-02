@@ -483,6 +483,10 @@ form.form input[type="checkbox"]:checked + span:before {
 	opacity: 0.8 !important;
 }
 
+.leaflet-marker-icon.poi-icon-monochrome {
+	filter: grayscale(1);
+}
+
 #elevation_icon {
 	font-size: 20px;
 	cursor: pointer;

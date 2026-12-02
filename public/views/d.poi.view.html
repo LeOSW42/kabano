@@ -385,6 +385,7 @@
 			var poi_lat = <?=$poi->lat?>;
 			var poi_lon = <?=$poi->lon?>;
 			var poi_type = "<?=$poi->poi_type?>";
+			var poi_usable = <?= ((int)($poi->parameters['b_usable'] ?? -1) === 2) ? 'true' : 'false' ?>;
 			var poi_mode = "view";
 			var root = "<?=$config['rel_root_folder']?>";
 

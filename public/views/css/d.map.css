@@ -236,3 +236,7 @@ footer {
 .leaflet-container .leaflet-tile{
 	overflow: visible !important;
 }
+
+.leaflet-marker-icon.poi-icon-monochrome {
+	filter: grayscale(1);
+}

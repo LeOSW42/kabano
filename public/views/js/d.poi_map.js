@@ -47,8 +47,9 @@ $(document).ready(function() {
     // ---------------------------------------------------------
     // Icônes / markers issus de poi/api_bbox
     // ---------------------------------------------------------
-    function getMarkerIconFor(type, zoom) {
+    function getMarkerIconFor(type, zoom, isUsable) {
         var baseSize = 16;
+
         if (window.poi_style_map && window.poi_style_map[type] && window.poi_style_map[type].size) {
             baseSize = window.poi_style_map[type].size;
         }
@@ -56,12 +57,14 @@ $(document).ready(function() {
         var size = zoom > 11
             ? Math.round(baseSize * 2)
             : Math.round(baseSize * 1.5);
+        var icon = window.poi_style_map[type] || window.poi_style_map["default"];
 
         return L.icon({
-            iconUrl: window.poi_style_map[type].icon || window.poi_style_map["default"].icon,
+            iconUrl: icon.icon,
             iconSize: [size, size],
             iconAnchor: [Math.floor(size / 2), Math.floor(size / 2)],
-            popupAnchor: [0, -size]
+            popupAnchor: [0, -size],
+            className: isUsable ? "poi-icon-monochrome" : ""
         });
     }
 
@@ -91,10 +94,14 @@ $(document).ready(function() {
 
                 pois.forEach(function(poi) {
                     if (currentPermalink && poi.permalink === currentPermalink) {
-                        return; // ne pas afficher le POI courant
+                        return;
                     }
 
-                    var markerIcon = getMarkerIconFor(poi.type, mymap.getZoom());
+                    var markerIcon = getMarkerIconFor(
+                        poi.type,
+                        mymap.getZoom(),
+                        Number(poi.b_usable) === 2
+                    );
 
                     var marker = L.marker(
                         [poi.lat, poi.lon],
@@ -157,20 +164,23 @@ $(document).ready(function() {
 
     // Icône centrale : même règle que les POIs
     var poiType = (typeof poi_type !== "undefined" && poi_type) ? poi_type : "default";
-    if (typeof poi_type !== "undefined" && poi_type) {
-        var poiicon = getMarkerIconFor(poiType, mymap.getZoom());
-    }
+    var poiIsUsable = typeof poi_usable !== "undefined" && poi_usable === true;
+    var poiicon = getMarkerIconFor(poiType, mymap.getZoom(), poiIsUsable);
 
-    if (poiicon) {
-        poi_layer = L.marker([startLat, startLon], { draggable: isEdit, icon: poiicon }).addTo(mymap);
-    } else {
-        poi_layer = L.marker([startLat, startLon], { draggable: isEdit }).addTo(mymap);
-    }
+    poi_layer = L.marker(
+        [startLat, startLon],
+        {
+            draggable: isEdit,
+            icon: poiicon
+        }
+    ).addTo(mymap);
 
     // Si le zoom change, on recalcule la taille comme pour les POIs
     mymap.on('zoomend', function() {
         if (poi_layer) {
-            poi_layer.setIcon(getMarkerIconFor(poiType, mymap.getZoom()));
+            poi_layer.setIcon(
+                getMarkerIconFor(poiType, mymap.getZoom(), poiIsUsable)
+            );
         }
     });
 

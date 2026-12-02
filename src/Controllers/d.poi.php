@@ -128,18 +128,20 @@ switch ($controller->splitted_url[1]) {
 			$south,
 			$east,
 			$west,
-			$user->rankIsHigher("premium") ? 1 : 0);
+			$user->rankIsHigher("premium") ? 1 : 0
+		);
 
 		$out = [];
 
 		foreach ($pois->objs as $poi) {
 			$out[] = [
 				"id"		=> $poi->content_id,
-				"name"	  => $poi->name,
-				"lat"	   => floatval($poi->lat),
-				"lon"	   => floatval($poi->lon),
-				"type"	  => $poi->poi_type,
-				"permalink" => $poi->permalink
+				"name"		=> $poi->name,
+				"lat"		=> floatval($poi->lat),
+				"lon"		=> floatval($poi->lon),
+				"type"		=> $poi->poi_type,
+				"permalink"	=> $poi->permalink,
+				"b_usable"	=> (int)($poi->parameters['b_usable'] ?? -1)
 			];
 		}
 
