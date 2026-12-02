@@ -144,7 +144,30 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 			else {
 				$notfound = 1;
 			}
-		break;
+			break;
+		case 'purge-tile-cache':
+			if ($user->rankIsHigher("administrator")) {
+				$cacheRoot = $config['public_folder']."cache/tiles";
+
+				$iterator = new RecursiveIteratorIterator(
+					new RecursiveDirectoryIterator($cacheRoot, FilesystemIterator::SKIP_DOTS),
+					RecursiveIteratorIterator::CHILD_FIRST
+				);
+
+				foreach ($iterator as $item) {
+					if ($item->isDir()) {
+						rmdir($item->getPathname());
+					} else {
+						unlink($item->getPathname());
+					}
+				}
+
+				header("Location: ".$config['rel_root_folder']."admin");
+				exit;
+			} else {
+				$notfound = 1;
+			}
+			break;
 		case 'stats':
 			if ($user->rankIsHigher("moderator")) {
 				$head['title'] = "Statistiques";
