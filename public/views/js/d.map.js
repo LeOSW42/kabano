@@ -38,10 +38,12 @@ $(document).ready(function() {
 	// Carte
 	// ---------------------------------------------------------
 
+	var initialView = getInitialMapView();
+
 	mymap = L.map('mapid', {
 		zoomControl: false,
 		layers: [topo_maptiler]
-	}).setView([47, 3], 6);
+	}).setView(initialView.center, initialView.zoom);
 
 	// Pane dédiée pour les vector tiles, au-dessus du fond
 	if (!mymap.getPane('vectorPane')) {
@@ -329,12 +331,56 @@ $(document).ready(function() {
 		}
 	}
 
+	function getInitialMapView() {
+		var params = new URLSearchParams(window.location.search);
+		var lat = parseFloat(params.get("lat"));
+		var lon = parseFloat(params.get("lon"));
+		var zoom = parseInt(params.get("zoom"), 10);
+
+		if (
+			!Number.isFinite(lat) ||
+			!Number.isFinite(lon) ||
+			!Number.isFinite(zoom) ||
+			lat < -85 ||
+			lat > 85 ||
+			lon < -180 ||
+			lon > 180 ||
+			zoom < 1 ||
+			zoom > 19
+		) {
+			return {
+				center: [47, 3],
+				zoom: 6
+			};
+		}
+
+		return {
+			center: [lat, lon],
+			zoom: zoom
+		};
+	}
+
+	function updateMapUrl() {
+		var center = mymap.getCenter();
+		var params = new URLSearchParams(window.location.search);
+
+		params.set("lat", center.lat.toFixed(6));
+		params.set("lon", center.lng.toFixed(6));
+		params.set("zoom", mymap.getZoom());
+
+		var newUrl = window.location.pathname + "?" + params.toString() + window.location.hash;
+
+		window.history.replaceState(window.history.state, "", newUrl);
+	}
+
 	// ---------------------------------------------------------
 	// Rechargement automatique
 	// ---------------------------------------------------------
 
 	mymap.on("zoomend", switchLayers);
 	mymap.on("moveend", function() {
+		updateMapUrl();
+
 		if (mymap.getZoom() >= 10) {
 			loadVisiblePois();
 		}
