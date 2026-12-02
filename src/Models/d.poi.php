@@ -818,64 +818,72 @@ class Pois
 	public $number = 0;
 
 	// Liste des POIs publiés (ou archivés si demandé).
-	public function listPoisBBOX($n,$s,$e,$w,$archive=0) {
-
-		// Chargement des POIs avec leurs versions actives.
+	public function listPoisBBOX($n, $s, $e, $w, $archive = 0)
+	{
 		$con = sql_connect();
 
-		$query = "SELECT
-			content_versions.id AS version_id,
-			content_versions.version,
-			content_versions.update_date,
-			content_versions.is_archive,
-			content_versions.name,
-			content_versions.content AS parameters,
+		$query = "SELECT *
+			FROM (
+				SELECT DISTINCT ON (contents.id)
+					content_versions.id AS version_id,
+					content_versions.version,
+					content_versions.update_date,
+					content_versions.is_archive,
+					content_versions.name,
+					content_versions.content AS parameters,
 
-			contents.id AS content_id,
-			contents.permalink,
-			contents.creation_date,
-			contents.is_public,
-			contents.is_commentable,
-			contents.type,
-			contents.poi_type,
+					contents.id AS content_id,
+					contents.permalink,
+					contents.creation_date,
+					contents.is_public,
+					contents.is_commentable,
+					contents.type,
+					contents.poi_type,
 
-			content_locales.id AS locale_id,
-			content_locales.locale,
-			content_locales.author,
+					content_locales.id AS locale_id,
+					content_locales.locale,
+					content_locales.author,
 
-			specs.source_id,
-			specs.remote_source_id,
-			ST_X(specs.geom) AS lon,
-			ST_Y(specs.geom) AS lat,
-			ST_Z(specs.geom) AS ele,
+					specs.source_id,
+					specs.remote_source_id,
+					specs.geom,
+					ST_X(specs.geom) AS lon,
+					ST_Y(specs.geom) AS lat,
+					ST_Z(specs.geom) AS ele,
 
-			sources.display_name AS source
+					sources.display_name AS source
 
-			FROM contents
-			INNER JOIN content_locales
-				ON contents.id = content_locales.content_id
-			INNER JOIN content_versions
-				ON content_locales.id = content_versions.locale_id
-			LEFT JOIN content_version_poi_specifications specs
-				ON specs.content_version_id = content_versions.id
-			LEFT JOIN sources
-				ON sources.id = specs.source_id
+				FROM contents
+				INNER JOIN content_locales
+					ON contents.id = content_locales.content_id
+				INNER JOIN content_versions
+					ON content_locales.id = content_versions.locale_id
+				INNER JOIN content_version_poi_specifications specs
+					ON specs.content_version_id = content_versions.id
+				LEFT JOIN sources
+					ON sources.id = specs.source_id
 
-			WHERE contents.type = 'poi'
-				AND content_versions.is_archive = FALSE
-				AND specs.geom && ST_MakeEnvelope(
-					$1,
-					$2,
-					$3,
-					$4,
-					4326
-				)
-				";
+				WHERE contents.type = 'poi'
+					AND content_versions.is_archive = FALSE";
 
-		if ($archive != 1)
-			$query .= " AND contents.is_public=TRUE ";
+		if ($archive != 1) {
+			$query .= " AND contents.is_public = TRUE";
+		}
 
-		$query .= " ORDER BY content_versions.update_date DESC";
+		$query .= "
+				ORDER BY
+					contents.id,
+					content_versions.update_date DESC,
+					content_versions.id DESC
+			) AS active_pois
+			WHERE active_pois.geom && ST_MakeEnvelope(
+				$1,
+				$2,
+				$3,
+				$4,
+				4326
+			)
+			ORDER BY active_pois.update_date DESC";
 
 		pg_prepare($con, "pois_bbox", $query);
 		$result = pg_execute($con, "pois_bbox", [$w, $s, $e, $n]);
@@ -884,7 +892,7 @@ class Pois
 
 		for ($i = 0; $i < pg_num_rows($result); $i++) {
 			$row = pg_fetch_assoc($result, $i);
-			$this->objs[$i] = new Poi;
+			$this->objs[$i] = new Poi();
 			$this->objs[$i]->populate($row);
 		}
 	}
