@@ -543,6 +543,30 @@ footer .flex {
 	gap: 1rem;
 }
 
+@media (max-width: 600px) {
+	footer {
+		overflow-x: auto;
+	}
+
+	footer .flex {
+		width: max-content;
+		min-width: 100%;
+		flex-wrap: nowrap;
+		align-items: center;
+	}
+
+	footer .flex-element,
+	footer #footernav {
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
+
+	footer #footernav {
+		display: flex;
+		align-items: center;
+	}
+}
+
 /*********************************/
 /** Index page                  **/ 
 /*********************************/
