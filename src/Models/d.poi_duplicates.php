@@ -455,6 +455,91 @@ class PoiDuplicates
         }
     }
 
+    public function mergeByPermalinks(
+        string $keepPermalink,
+        string $removePermalink
+    ): array {
+        $keepPermalink = trim($keepPermalink);
+        $removePermalink = trim($removePermalink);
+
+        if ($keepPermalink === '' || $removePermalink === '') {
+            throw new \InvalidArgumentException(
+                "Les deux permalinks sont obligatoires."
+            );
+        }
+
+        if ($keepPermalink === $removePermalink) {
+            throw new \InvalidArgumentException(
+                "Les deux permalinks doivent être différents."
+            );
+        }
+
+        $con = sql_connect();
+
+        try {
+            $permalinks = [
+                'keep' => $keepPermalink,
+                'remove' => $removePermalink
+            ];
+            $contentIds = [];
+
+            foreach ($permalinks as $key => $permalink) {
+                $result = $this->query(
+                    $con,
+                    "SELECT id
+                    FROM contents
+                    WHERE type = 'poi'
+                        AND permalink = $1",
+                    [$permalink]
+                );
+
+                $rows = [];
+
+                while ($row = pg_fetch_assoc($result)) {
+                    $rows[] = (int)$row['id'];
+                }
+
+                if (count($rows) === 0) {
+                    throw new \RuntimeException(
+                        "Impossible de trouver le POI "
+                        .($key === 'keep' ? 'à conserver' : 'à supprimer')
+                        ." avec le permalink « "
+                        .htmlspecialchars($permalink, ENT_QUOTES, 'UTF-8')
+                        ." »."
+                    );
+                }
+
+                if (count($rows) > 1) {
+                    throw new \RuntimeException(
+                        "Le permalink « "
+                        .htmlspecialchars($permalink, ENT_QUOTES, 'UTF-8')
+                        ." » correspond à plusieurs POI."
+                    );
+                }
+
+                $contentIds[$key] = $rows[0];
+            }
+        } finally {
+            pg_close($con);
+        }
+
+        if ($contentIds['keep'] === $contentIds['remove']) {
+            throw new \InvalidArgumentException(
+                "Les deux permalinks correspondent au même POI."
+            );
+        }
+
+        $this->merge(
+            $contentIds['keep'],
+            $contentIds['remove']
+        );
+
+        return [
+            'keep_id' => $contentIds['keep'],
+            'remove_id' => $contentIds['remove']
+        ];
+    }
+
     private function orderedIds(int $idA, int $idB): array
     {
         if ($idA === $idB || $idA < 1 || $idB < 1) {

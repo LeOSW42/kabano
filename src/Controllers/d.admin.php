@@ -830,7 +830,9 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 			break;
 		case 'duplicate-pois':
 			if ($user->rankIsHigher("moderator")) {
-				require_once($config['models_folder'] . "d.poi_duplicates.php");
+				require_once(
+					$config['models_folder']."d.poi_duplicates.php"
+				);
 
 				$head['title'] = "Doublons de POI";
 				$head['css'] = "d.index.css;d.admin.css";
@@ -844,90 +846,122 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 					&& ($_GET['refresh'] ?? '') === '1';
 
 				if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-					$idA = filter_var(
-						$_POST['id_a'] ?? null,
-						FILTER_VALIDATE_INT
-					);
-					$idB = filter_var(
-						$_POST['id_b'] ?? null,
-						FILTER_VALIDATE_INT
-					);
 					$action = $_POST['action'] ?? '';
 					$removedPoiId = null;
 
 					try {
-						if (
-							$idA === false ||
-							$idB === false ||
-							$idA === null ||
-							$idB === null ||
-							$idA < 1 ||
-							$idB < 1 ||
-							$idA === $idB
-						) {
-							throw new \InvalidArgumentException(
-								"Identifiants de POI invalides."
-							);
-						}
+						if ($action === 'merge_by_permalink') {
+							$mergeResult =
+								$duplicates_model->mergeByPermalinks(
+									(string)($_POST['keep_permalink'] ?? ''),
+									(string)($_POST['remove_permalink'] ?? '')
+								);
 
-						if ($action === 'dismiss') {
-							$duplicates_model->dismiss(
-								(int)$idA,
-								(int)$idB,
-								(int)$user->id
-							);
-
+							$idA = $mergeResult['keep_id'];
+							$idB = $mergeResult['remove_id'];
+							$removedPoiId = $mergeResult['remove_id'];
 							$duplicate_message =
-								"Ce couple ne sera plus proposé.";
-						} elseif ($action === 'merge') {
-							$keepId = filter_var(
-								$_POST['keep_id'] ?? null,
+								"Les deux POI ont été fusionnés.";
+						} else {
+							$idA = filter_var(
+								$_POST['id_a'] ?? null,
 								FILTER_VALIDATE_INT
 							);
-							$removeId = filter_var(
-								$_POST['remove_id'] ?? null,
+							$idB = filter_var(
+								$_POST['id_b'] ?? null,
 								FILTER_VALIDATE_INT
 							);
 
 							if (
-								$keepId === false ||
-								$removeId === false ||
-								$keepId === null ||
-								$removeId === null ||
-								!in_array((int)$keepId, [(int)$idA, (int)$idB], true) ||
-								!in_array((int)$removeId, [(int)$idA, (int)$idB], true) ||
-								$keepId === $removeId
+								$idA === false
+								|| $idB === false
+								|| $idA === null
+								|| $idB === null
+								|| $idA < 1
+								|| $idB < 1
+								|| $idA === $idB
 							) {
 								throw new \InvalidArgumentException(
-									"Choix de fusion invalide."
+									"Identifiants de POI invalides."
 								);
 							}
 
-							$duplicates_model->merge(
-								(int)$keepId,
-								(int)$removeId
-							);
+							if ($action === 'dismiss') {
+								$duplicates_model->dismiss(
+									(int)$idA,
+									(int)$idB,
+									(int)$user->id
+								);
 
-							$removedPoiId = (int)$removeId;
-							$duplicate_message =
-								"Les deux POI ont été fusionnés.";
-						} else {
-							throw new \InvalidArgumentException(
-								"Action inconnue."
-							);
+								$duplicate_message =
+									"Ce couple ne sera plus proposé.";
+							} elseif ($action === 'merge') {
+								$keepId = filter_var(
+									$_POST['keep_id'] ?? null,
+									FILTER_VALIDATE_INT
+								);
+								$removeId = filter_var(
+									$_POST['remove_id'] ?? null,
+									FILTER_VALIDATE_INT
+								);
+
+								if (
+									$keepId === false
+									|| $removeId === false
+									|| $keepId === null
+									|| $removeId === null
+									|| !in_array(
+										(int)$keepId,
+										[(int)$idA, (int)$idB],
+										true
+									)
+									|| !in_array(
+										(int)$removeId,
+										[(int)$idA, (int)$idB],
+										true
+									)
+									|| (int)$keepId === (int)$removeId
+								) {
+									throw new \InvalidArgumentException(
+										"Choix de fusion invalide."
+									);
+								}
+
+								$duplicates_model->merge(
+									(int)$keepId,
+									(int)$removeId
+								);
+
+								$removedPoiId = (int)$removeId;
+								$duplicate_message =
+									"Les deux POI ont été fusionnés.";
+							} else {
+								throw new \InvalidArgumentException(
+									"Action inconnue."
+								);
+							}
 						}
 
-						if (isset($_SESSION[$duplicateCacheKey]) && is_array($_SESSION[$duplicateCacheKey])) {
+						if (
+							isset($_SESSION[$duplicateCacheKey])
+							&& is_array($_SESSION[$duplicateCacheKey])
+						) {
 							$_SESSION[$duplicateCacheKey] = array_values(
 								array_filter(
 									$_SESSION[$duplicateCacheKey],
-									static function ($pair) use ($idA, $idB, $removedPoiId): bool {
+									static function ($pair) use (
+										$idA,
+										$idB,
+										$removedPoiId
+									): bool {
 										if (!is_array($pair)) {
 											return false;
 										}
 
-										$pairIdA = (int)($pair['id_a'] ?? 0);
-										$pairIdB = (int)($pair['id_b'] ?? 0);
+										$pairIdA =
+											(int)($pair['id_a'] ?? 0);
+										$pairIdB =
+											(int)($pair['id_b'] ?? 0);
 
 										if ($removedPoiId !== null) {
 											return $pairIdA !== $removedPoiId
@@ -935,8 +969,14 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 										}
 
 										return !(
-											($pairIdA === (int)$idA && $pairIdB === (int)$idB)
-											|| ($pairIdA === (int)$idB && $pairIdB === (int)$idA)
+											(
+												$pairIdA === (int)$idA
+												&& $pairIdB === (int)$idB
+											)
+											|| (
+												$pairIdA === (int)$idB
+												&& $pairIdB === (int)$idA
+											)
 										);
 									}
 								)
@@ -945,7 +985,7 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 					} catch (\Throwable $e) {
 						error_log(
 							"Erreur de gestion des doublons POI : "
-							. $e->getMessage()
+							.$e->getMessage()
 						);
 
 						$duplicate_error =
@@ -964,7 +1004,10 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 
 				$duplicates = $_SESSION[$duplicateCacheKey];
 
-				include ($config['views_folder'] . "d.admin.duplicate-pois.html");
+				include(
+					$config['views_folder']
+					."d.admin.duplicate-pois.html"
+				);
 			} else {
 				$notfound = 1;
 			}

@@ -70,100 +70,341 @@
 }
 
 /* Paires de POI en doublon */
+/* Gestion des doublons de POI */
+.duplicate-admin {
+	text-align: left;
+}
+
+.duplicate-page-header {
+	margin-bottom: 24px;
+}
+
+.duplicate-page-header p {
+	margin: 12px 0;
+}
+
+.duplicate-manual-panel {
+	margin: 20px 0;
+	padding: 14px;
+	background: #f5f5f5;
+	border: 1px solid #ccc;
+	border-radius: 5px;
+}
+
+.duplicate-panel-heading h2,
+.duplicate-results-heading h2 {
+	margin: 0;
+	font-size: 1.2em;
+	font-weight: 500;
+}
+
+.duplicate-panel-heading p {
+	margin: 6px 0 0;
+	color: #555;
+	font-size: 0.95em;
+}
+
+.duplicate-manual-merge {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+	align-items: end;
+	gap: 10px;
+	margin-top: 12px;
+}
+
+.duplicate-manual-field {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+}
+
+.duplicate-manual-field label {
+	font-size: 0.9em;
+	font-weight: 500;
+}
+
+.duplicate-manual-field input {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 36px;
+	padding: 6px 8px;
+	border: 1px solid #aaa;
+	border-bottom: 2px solid #ccc;
+	border-radius: 3px;
+	background: #fff;
+	color: #333;
+	font: inherit;
+}
+
+.duplicate-manual-field input:focus {
+	outline: 2px solid #9999ff;
+	outline-offset: 1px;
+}
+
+.duplicate-button {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	min-height: 36px;
+	padding: 6px 10px;
+	border: 1px solid blue;
+	border-radius: 5px;
+	background: #ddddff;
+	color: #222;
+	font: inherit;
+	line-height: 1.25;
+	text-align: center;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.duplicate-button:hover,
+.duplicate-button:focus-visible {
+	background: #eeeeff;
+	color: #212121;
+}
+
+.duplicate-button-primary {
+	border-bottom: 2px solid blue;
+}
+
+.duplicate-button-secondary {
+	background: #efefef;
+	border-color: #bbb;
+}
+
+.duplicate-button-secondary:hover,
+.duplicate-button-secondary:focus-visible {
+	background: #e1e1e1;
+}
+
+.duplicate-button-muted {
+	background: #efefef;
+	border-color: #bbb;
+}
+
+.duplicate-button-muted:hover,
+.duplicate-button-muted:focus-visible {
+	background: #e1e1e1;
+}
+
+.duplicate-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 16px 0 24px;
+}
+
+.duplicate-toolbar .duplicate-button {
+	margin: 0;
+}
+
+.duplicate-results-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 24px 0 12px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid #bbb;
+}
+
+.duplicate-count {
+	padding: 3px 8px;
+	border: 1px solid #ccc;
+	border-radius: 12px;
+	background: #efefef;
+	font-size: 0.9em;
+	white-space: nowrap;
+}
+
+.duplicate-empty {
+	margin: 16px 0;
+	padding: 24px 15px;
+	border: 1px solid #ccc;
+	border-radius: 5px;
+	background: #f5f5f5;
+	text-align: center;
+}
+
+.duplicate-empty > i {
+	color: #555;
+	font-size: 1.5em;
+}
+
+.duplicate-empty p {
+	margin: 8px 0 4px;
+	font-weight: 500;
+}
+
+.duplicate-empty small {
+	color: #666;
+}
+
 .duplicate-list {
-	margin-top: 30px;
+	display: grid;
+	gap: 16px;
+	margin-top: 16px;
 }
 
 .duplicate-pair {
-	margin: 40px auto 0 auto;
-	width: 90%;
+	overflow: hidden;
 	background: #efefef;
 	border: 1px solid #ccc;
 	border-bottom: 2px solid #ccc;
-	border-bottom-right-radius: 5px;
-	border-bottom-left-radius: 5px;
+	border-radius: 5px;
 }
 
 .duplicate-pois {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: stretch;
 }
 
-.duplicate-pois > div {
+.duplicate-poi {
 	min-width: 0;
-	padding: 10px;
-	background: #ccc;
+	padding: 14px;
+	background: #f5f5f5;
 }
 
-.duplicate-pois > div + div {
-	border-left: 1px solid #aaa;
+.duplicate-poi + .duplicate-poi {
+	border-left: 1px solid #ccc;
 }
 
-.duplicate-pois h2 {
-	margin: 0 0 10px 0;
-	font-size: 1.1em;
+.duplicate-poi h3 {
+	margin: 0;
+	font-size: 1.05em;
+	font-weight: 500;
+	overflow-wrap: anywhere;
 }
 
-.duplicate-pois h2 a {
+.duplicate-poi h3 a {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
 	color: inherit;
 }
 
-.duplicate-pois p {
-	margin: 5px 0;
+.duplicate-poi h3 a:hover,
+.duplicate-poi h3 a:focus-visible {
+	color: blue;
 }
 
-.duplicate-pair > p {
+.duplicate-poi-icon {
+	flex: 0 0 auto;
+	width: 24px;
+	height: 24px;
+	object-fit: contain;
+}
+
+.duplicate-versus {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	background: #e1e1e1;
+	color: #555;
+	font-size: 1.2em;
+}
+
+.duplicate-poi-details {
+	display: grid;
+	gap: 5px;
+	margin: 12px 0 0;
+	font-size: 0.9em;
+}
+
+.duplicate-poi-details > div {
+	display: grid;
+	grid-template-columns: 90px minmax(0, 1fr);
+	gap: 8px;
+}
+
+.duplicate-poi-details dt {
+	color: #666;
+}
+
+.duplicate-poi-details dd {
 	margin: 0;
-	padding: 10px;
+	overflow-wrap: anywhere;
+}
+
+.duplicate-metrics {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+	padding: 9px 14px;
+	border-top: 1px solid #ccc;
+	border-bottom: 1px solid #ccc;
+	background: #eaeaea;
+	font-size: 0.9em;
+}
+
+.duplicate-metrics span {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.duplicate-metrics i {
+	color: #555;
 }
 
 .duplicate-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	padding: 10px;
-	border-top: 1px solid #ccc;
+	padding: 10px 14px;
 }
 
 .duplicate-message,
 .duplicate-error {
-	width: 90%;
-	margin: 20px auto;
-	padding: 10px;
+	box-sizing: border-box;
+	width: 100%;
+	margin: 14px 0;
+	padding: 10px 12px;
 	border: 1px solid #ccc;
+	border-radius: 4px;
 	background: #efefef;
+	text-align: left;
 }
 
 .duplicate-error {
 	border-color: #c00;
+	background: #fff5f5;
 	color: #900;
 }
 
-.duplicate-pois h2 a {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: inherit;
-}
-
-.duplicate-poi-icon {
-	width: 24px;
-	height: 24px;
-	object-fit: contain;
-	vertical-align: middle;
-}
-
 @media (max-width: 600px) {
-	.duplicate-pair {
-		width: 100%;
-	}
-
-	.duplicate-pois {
+	.duplicate-manual-merge {
 		grid-template-columns: 1fr;
 	}
 
-	.duplicate-pois > div + div {
-		border-top: 1px solid #aaa;
+	.duplicate-manual-merge .duplicate-button {
+		width: 100%;
+	}
+
+	.duplicate-results-heading {
+		align-items: flex-start;
+	}
+
+	.duplicate-pois {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.duplicate-versus {
+		width: auto;
+		min-height: 28px;
+	}
+
+	.duplicate-poi + .duplicate-poi {
+		border-top: 1px solid #ccc;
 		border-left: 0;
+	}
+
+	.duplicate-actions .duplicate-button {
+		flex: 1 1 100%;
 	}
 }
