@@ -115,9 +115,17 @@ class WriCommentImporter
 			$remoteId = (string)($comment['id_commentaire'] ?? '');
 			$pointId = (string)($comment['id_point'] ?? '');
 			$text = trim((string)($comment['texte_commentaire'] ?? ''));
-			$photoUrl = trim(
+
+			$originalPhotoUrl = trim(
 				(string)($comment['photo-originale'] ?? '')
 			);
+			$reducedPhotoUrl = trim(
+				(string)($comment['photo-reduite'] ?? '')
+			);
+			$thumbnailPhotoUrl = trim(
+				(string)($comment['photo-vignette'] ?? '')
+			);
+
 			$externalAuthor = trim(
 				(string)($comment['auteur_commentaire'] ?? '')
 			);
@@ -134,7 +142,11 @@ class WriCommentImporter
 			if (
 				!preg_match('/^\d+$/', $remoteId)
 				|| !isset($contentByPoint[$pointId])
-				|| ($text === '' && $photoUrl === '')
+				|| (
+					$text === ''
+					&& $originalPhotoUrl === ''
+					&& $reducedPhotoUrl === ''
+				)
 			) {
 				continue;
 			}
@@ -144,7 +156,9 @@ class WriCommentImporter
 					$remoteId,
 					$contentByPoint[$pointId],
 					$text,
-					$photoUrl,
+					$originalPhotoUrl,
+					$reducedPhotoUrl,
+					$thumbnailPhotoUrl,
 					$externalAuthor,
 					$commentDate
 				);
@@ -154,7 +168,7 @@ class WriCommentImporter
 				continue;
 			}
 
-			if ($this->importPhoto($remoteId, $photoUrl)) {
+			if ($this->importPhoto($remoteId, $originalPhotoUrl)) {
 				$photos++;
 			}
 		}
@@ -230,7 +244,9 @@ class WriCommentImporter
 		string $remoteId,
 		int $contentId,
 		string $text,
-		string $photoUrl,
+		string $originalPhotoUrl,
+		string $reducedPhotoUrl,
+		string $thumbnailPhotoUrl,
 		string $externalAuthor,
 		string $date
 	): array {
@@ -253,11 +269,24 @@ class WriCommentImporter
 		}
 
 		$existing = pg_fetch_assoc($findResult);
-		$photoHash = $photoUrl !== ''
-			? hash('sha256', $photoUrl)
+
+		$photoHash = $originalPhotoUrl !== ''
+			? hash('sha256', $originalPhotoUrl)
 			: '-';
+
 		$commentDate = $this->parseDate($date);
-		$externalPhotoUrl = $this->normalizeExternalPhotoUrl($photoUrl);
+		$externalPhotoUrl = $this->normalizeExternalPhotoUrl(
+			$reducedPhotoUrl
+		);
+		$externalPhotoThumbnailUrl =
+			$this->normalizeExternalPhotoUrl($thumbnailPhotoUrl);
+
+		if ($externalPhotoUrl === null) {
+			$externalPhotoUrl = $this->normalizeExternalPhotoUrl(
+				$originalPhotoUrl
+			);
+		}
+
 		$externalAuthor = $externalAuthor !== ''
 			? $externalAuthor
 			: null;
@@ -279,15 +308,18 @@ class WriCommentImporter
 				$this->con,
 				"INSERT INTO content_comments
 					(version, creation_date, update_date, author,
-					 external_author, external_photo_url, is_public,
+					 external_author, external_photo_url,
+					 external_photo_thumbnail_url, is_public,
 					 is_archive, content, comment, locale)
-				 VALUES (0, $1, $1, $2, $3, $4, TRUE, FALSE, $5, $6, 'fr_FR')
+				 VALUES (0, $1, $1, $2, $3, $4, $5, TRUE,
+				 	FALSE, $6, $7, 'fr_FR')
 				 RETURNING id",
 				[
 					$commentDate,
 					$user->id,
 					$externalAuthor,
 					$externalPhotoUrl,
+					$externalPhotoThumbnailUrl,
 					$contentId,
 					$storedText
 				]
@@ -315,14 +347,16 @@ class WriCommentImporter
 				 SET comment = $1,
 				 	external_author = $2,
 				 	external_photo_url = $3,
-				 	creation_date = $4,
-				 	update_date = $4,
+				 	external_photo_thumbnail_url = $4,
+				 	creation_date = $5,
+				 	update_date = $5,
 				 	version = version + 1
-				 WHERE id = $5",
+				 WHERE id = $6",
 				[
 					$storedText,
 					$externalAuthor,
 					$externalPhotoUrl,
+					$externalPhotoThumbnailUrl,
 					$commentDate,
 					$existing['id']
 				]
@@ -335,12 +369,14 @@ class WriCommentImporter
 				 SET comment = $1,
 				 	external_author = $2,
 				 	external_photo_url = $3,
-				 	creation_date = $4
-				 WHERE id = $5",
+				 	external_photo_thumbnail_url = $4,
+				 	creation_date = $5
+				 WHERE id = $6",
 				[
 					$storedText,
 					$externalAuthor,
 					$externalPhotoUrl,
+					$externalPhotoThumbnailUrl,
 					$commentDate,
 					$existing['id']
 				]
@@ -603,8 +639,9 @@ class WriCommentImporter
 		return true;
 	}
 
-	private function normalizeExternalPhotoUrl(string $photoUrl): ?string
-	{
+	private function normalizeExternalPhotoUrl(
+		string $photoUrl
+	): ?string {
 		$photoUrl = trim($photoUrl);
 
 		if ($photoUrl === '') {
@@ -623,26 +660,42 @@ class WriCommentImporter
 			!isset($parts['host'])
 			&& str_starts_with($path, '/photos_points/')
 		) {
-			return 'https://www.refuges.info'.$path;
+			$host = 'www.refuges.info';
+		} else {
+			$scheme = strtolower((string)($parts['scheme'] ?? ''));
+			$host = strtolower((string)($parts['host'] ?? ''));
+
+			if (
+				!in_array($scheme, ['http', 'https'], true)
+				|| !in_array(
+					$host,
+					['refuges.info', 'www.refuges.info'],
+					true
+				)
+				|| isset($parts['user'])
+				|| isset($parts['pass'])
+				|| isset($parts['port'])
+			) {
+				return null;
+			}
 		}
 
-		$scheme = strtolower((string)($parts['scheme'] ?? ''));
-		$host = strtolower((string)($parts['host'] ?? ''));
-
 		if (
-			!in_array($scheme, ['http', 'https'], true)
-			|| !in_array($host, ['refuges.info', 'www.refuges.info'], true)
-			|| !str_starts_with($path, '/photos_points/')
-			|| isset($parts['user'])
-			|| isset($parts['pass'])
-			|| isset($parts['port'])
+			!str_starts_with($path, '/photos_points/')
+			|| str_contains($path, '..')
 		) {
 			return null;
 		}
 
-		return 'https://www.refuges.info'.$path;
+		$url = 'https://'.$host.$path;
+
+		if (isset($parts['query']) && $parts['query'] !== '') {
+			$url .= '?'.$parts['query'];
+		}
+
+		return $url;
 	}
-	
+
 	private function withMarker(
 		string $text,
 		string $remoteId,
