@@ -232,8 +232,8 @@ class WriMapper
                 }
 
                 $label = str_replace(
-                    [ '\\', ']' ],
-                    [ '\\\\', '\\]' ],
+                    ['\\', ']'],
+                    ['\\\\', '\\]'],
                     $label
                 );
 
@@ -271,6 +271,10 @@ class WriMapper
 
         // Retire les balises BBCode restantes, en gardant leur contenu.
         $value = preg_replace('/\[[\/!]?[a-z][^\]]*\]/i', '', $value);
+
+        // Normalise les fins de ligne et les convertit en sauts Markdown explicites.
+        $value = preg_replace("/\r\n?/", "\n", $value);
+        $value = preg_replace('/(?<=\S)\n/', "  \n", $value);
 
         return trim((string)$value);
     }

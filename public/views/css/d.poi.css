@@ -648,6 +648,31 @@ section .poi-sources.subtitle {
     font-size: 15px;
 }
 
+/* Markdown généré dans les champs texte de la fiche POI */
+#specific_form .field-t .field-value > :first-child {
+	margin-top: 0;
+}
+
+#specific_form .field-t .field-value > :last-child {
+	margin-bottom: 0;
+}
+
+#specific_form .field-t .field-value p {
+	margin: 0.4em 0;
+}
+
+#specific_form .field-t .field-value ul,
+#specific_form .field-t .field-value ol {
+	margin: 0.4em 0;
+	padding-left: 1.5em;
+}
+
+#specific_form .field-t .field-value blockquote {
+	margin: 0.4em 0;
+	padding-left: 0.8em;
+	border-left: 2px solid #ccc;
+}
+
 /*****************************************
  *  NOMBRES ET LIENS EN LIGNE (n_ et l_)
  *****************************************/

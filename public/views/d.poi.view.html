@@ -176,7 +176,9 @@
 
 							<?php elseif ($type === 't'): ?>
 								<div class="field-value">
-									<?= $value ? nl2br(htmlspecialchars($value)) : "<em>Aucune information.</em>" ?>
+									<?= $value
+										? \Michelf\MarkdownExtra::defaultTransform($value)
+										: "<em>Aucune information.</em>" ?>
 								</div>
 
 							<?php elseif ($type === 'l'): ?>
