@@ -610,8 +610,8 @@
 									<?php
 										$photoSources =
 											$commentPhotoSources[(string)$comment->id] ?? [];
-										$commentPhotoUrl = $photoSources['thumbnail']
-											?? ($photoSources['full'] ?? '');
+										$commentPhotoUrl = $photoSources['full']
+											?? ($photoSources['thumbnail'] ?? '');
 									?>
 
 									<?php if ($commentPhotoUrl !== '') { ?>
