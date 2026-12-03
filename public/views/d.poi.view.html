@@ -422,6 +422,50 @@
 									: $comment->update_date;
 							?>
 
+							<?php
+								$commentPhotoSrc = '';
+								$localPhotoFilename = !empty($comment->photo)
+									? basename((string)$comment->photo)
+									: '';
+
+								if ($localPhotoFilename !== '') {
+									$localPhotoPath = rtrim(
+										$config['medias_folder'],
+										'/'
+									).'/comment_photos/'.$localPhotoFilename;
+
+									if (is_file($localPhotoPath)) {
+										$commentPhotoSrc =
+											$config['rel_root_folder']
+											.'medias/comment_photos/'
+											.rawurlencode($localPhotoFilename);
+									}
+								}
+
+								if (
+									$commentPhotoSrc === ''
+									&& !empty($comment->external_author)
+									&& !empty($comment->external_photo_url)
+								) {
+									$remotePhoto = parse_url(
+										(string)$comment->external_photo_url
+									);
+
+									if (
+										is_array($remotePhoto)
+										&& strtolower((string)($remotePhoto['scheme'] ?? '')) === 'https'
+										&& strtolower((string)($remotePhoto['host'] ?? ''))
+											=== 'www.refuges.info'
+										&& str_starts_with(
+											(string)($remotePhoto['path'] ?? ''),
+											'/photos_points/'
+										)
+									) {
+										$commentPhotoSrc = $comment->external_photo_url;
+									}
+								}
+							?>
+
 							<article <?php
 								if (
 									$comment->is_archive == 't'
@@ -509,14 +553,18 @@
 								<div class="comment_content">
 									<?=$comment->comment_html?>
 
-									<?php if (!empty($comment->photo)) { ?>
-										<div class="comment-photo">
-											<img
-												src="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>"
-												alt="Photo du commentaire"
-											>
-										</div>
-									<?php } ?>
+								<?php if ($commentPhotoSrc !== '') { ?>
+									<div class="comment-photo">
+										<img
+											src="<?=htmlspecialchars(
+												$commentPhotoSrc,
+												ENT_QUOTES,
+												'UTF-8'
+											)?>"
+											alt="Photo du commentaire"
+										>
+									</div>
+								<?php } ?>
 								</div>
 							</article>
 						<?php } ?>

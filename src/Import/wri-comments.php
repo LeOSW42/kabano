@@ -257,6 +257,7 @@ class WriCommentImporter
 			? hash('sha256', $photoUrl)
 			: '-';
 		$commentDate = $this->parseDate($date);
+		$externalPhotoUrl = $this->normalizeExternalPhotoUrl($photoUrl);
 		$externalAuthor = $externalAuthor !== ''
 			? $externalAuthor
 			: null;
@@ -278,14 +279,15 @@ class WriCommentImporter
 				$this->con,
 				"INSERT INTO content_comments
 					(version, creation_date, update_date, author,
-					 external_author, is_public, is_archive,
-					 content, comment, locale)
-				 VALUES (0, $1, $1, $2, $3, TRUE, FALSE, $4, $5, 'fr_FR')
+					 external_author, external_photo_url, is_public,
+					 is_archive, content, comment, locale)
+				 VALUES (0, $1, $1, $2, $3, $4, TRUE, FALSE, $5, $6, 'fr_FR')
 				 RETURNING id",
 				[
 					$commentDate,
 					$user->id,
 					$externalAuthor,
+					$externalPhotoUrl,
 					$contentId,
 					$storedText
 				]
@@ -312,13 +314,15 @@ class WriCommentImporter
 				"UPDATE content_comments
 				 SET comment = $1,
 				 	external_author = $2,
-				 	creation_date = $3,
-				 	update_date = $3,
+				 	external_photo_url = $3,
+				 	creation_date = $4,
+				 	update_date = $4,
 				 	version = version + 1
-				 WHERE id = $4",
+				 WHERE id = $5",
 				[
 					$storedText,
 					$externalAuthor,
+					$externalPhotoUrl,
 					$commentDate,
 					$existing['id']
 				]
@@ -330,11 +334,13 @@ class WriCommentImporter
 				"UPDATE content_comments
 				 SET comment = $1,
 				 	external_author = $2,
-				 	creation_date = $3
-				 WHERE id = $4",
+				 	external_photo_url = $3,
+				 	creation_date = $4
+				 WHERE id = $5",
 				[
 					$storedText,
 					$externalAuthor,
+					$externalPhotoUrl,
 					$commentDate,
 					$existing['id']
 				]
@@ -379,6 +385,53 @@ class WriCommentImporter
 
 		if ($comment === false) {
 			return false;
+		}
+
+		$photoUrl = trim($photoUrl);
+
+		// L’API WRI renvoie généralement un chemin du type
+		// /photos_points/123-originale.jpeg, sans nom d’hôte.
+		if (
+			str_starts_with($photoUrl, '/')
+			&& !str_starts_with($photoUrl, '//')
+		) {
+			$photoPath = parse_url($photoUrl, PHP_URL_PATH);
+
+			if (
+				!is_string($photoPath)
+				|| !str_starts_with($photoPath, '/photos_points/')
+			) {
+				throw new RuntimeException(
+					"Chemin de photo WRI refusé."
+				);
+			}
+
+			$photoUrl = 'https://www.refuges.info'.$photoUrl;
+		}
+
+		$parts = parse_url($photoUrl);
+
+		if ($parts === false) {
+			throw new RuntimeException(
+				"URL de photo WRI invalide."
+			);
+		}
+
+		$scheme = strtolower((string)($parts['scheme'] ?? ''));
+		$host = strtolower((string)($parts['host'] ?? ''));
+		$path = (string)($parts['path'] ?? '');
+
+		if (
+			!in_array($scheme, ['http', 'https'], true)
+			|| !in_array($host, ['refuges.info', 'www.refuges.info'], true)
+			|| !str_starts_with($path, '/photos_points/')
+			|| isset($parts['user'])
+			|| isset($parts['pass'])
+			|| isset($parts['port'])
+		) {
+			throw new RuntimeException(
+				"URL de photo WRI refusée."
+			);
 		}
 
 		$sourceHash = hash('sha256', $photoUrl);
@@ -428,17 +481,6 @@ class WriCommentImporter
 			return false;
 		}
 
-		$parts = parse_url($photoUrl);
-		$host = strtolower((string)($parts['host'] ?? ''));
-		$scheme = strtolower((string)($parts['scheme'] ?? ''));
-
-		if (
-			!in_array($host, ['refuges.info', 'www.refuges.info'], true)
-			|| !in_array($scheme, ['http', 'https'], true)
-		) {
-			throw new RuntimeException("URL de photo WRI refusée.");
-		}
-
 		$handle = curl_init($photoUrl);
 
 		if ($handle === false) {
@@ -459,7 +501,6 @@ class WriCommentImporter
 		$status = (int)curl_getinfo($handle, CURLINFO_HTTP_CODE);
 		$mime = (string)curl_getinfo($handle, CURLINFO_CONTENT_TYPE);
 		$error = curl_error($handle);
-		curl_close($handle);
 
 		if (
 			$image === false
@@ -562,6 +603,46 @@ class WriCommentImporter
 		return true;
 	}
 
+	private function normalizeExternalPhotoUrl(string $photoUrl): ?string
+	{
+		$photoUrl = trim($photoUrl);
+
+		if ($photoUrl === '') {
+			return null;
+		}
+
+		$parts = parse_url($photoUrl);
+
+		if ($parts === false) {
+			return null;
+		}
+
+		$path = (string)($parts['path'] ?? '');
+
+		if (
+			!isset($parts['host'])
+			&& str_starts_with($path, '/photos_points/')
+		) {
+			return 'https://www.refuges.info'.$path;
+		}
+
+		$scheme = strtolower((string)($parts['scheme'] ?? ''));
+		$host = strtolower((string)($parts['host'] ?? ''));
+
+		if (
+			!in_array($scheme, ['http', 'https'], true)
+			|| !in_array($host, ['refuges.info', 'www.refuges.info'], true)
+			|| !str_starts_with($path, '/photos_points/')
+			|| isset($parts['user'])
+			|| isset($parts['pass'])
+			|| isset($parts['port'])
+		) {
+			return null;
+		}
+
+		return 'https://www.refuges.info'.$path;
+	}
+	
 	private function withMarker(
 		string $text,
 		string $remoteId,
