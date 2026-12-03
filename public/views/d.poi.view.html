@@ -108,35 +108,64 @@
 					</div>
 				<?php } ?>
 
+				<?php
+					$canEditPoi = $canModerate
+						&& in_array('kab', array_column($poi->sources, 'source_id'));
+
+					$activeSourceVersionIds = array_map(
+						'strval',
+						array_column($poi->sources, 'version_id')
+					);
+
+					$canUnlinkPoi = $canModerate
+						&& count($poi->sources) > 1
+						&& in_array((string)$poi->version_id, $activeSourceVersionIds, true);
+				?>
+
 				<?php if ($canViewHistory) { ?>
-					<!-- History and actions -->
 					<span class="subtitle">
-					<?php if ($hasHistory) { ?>
-						<select id="PoiHistory">
-							<?php foreach ($PoiHistory->objs as $row) { ?>
-								<?php
-									$isSelected = $row->version_id == $poi->version_id ? 'selected' : '';
-									$isActive = $row->is_archive == "f" ? '&bull; ' : '';
-									$formattedDate = datefmt_format(
-										$user->datetimeshort_format,
-										date_create($row->update_date, new DateTimeZone("UTC"))
-									);
-								?>
-								<option <?=$isSelected?> value="<?=$row->version_id?>"><?=$isActive?><?=$formattedDate?></option>
-							<?php } ?>
-						</select>
-					<?php }
-					if ($canModerate && $hasHistory && in_array('kab', array_column($poi->sources, 'source_id'))) { ?>
-						 &mdash; 
-					<?php }
-					if ($canModerate && in_array('kab', array_column($poi->sources, 'source_id'))) { ?>
-						<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/edit"><i class="fas fa-pencil-alt"></i> Éditer le point</a> &mdash; 
-						<?php if ($poi->is_public == 't') { ?>
-							<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/delete"><i class="fas fa-trash"></i> Effacer le point</a>
-						<?php } else { ?>
-							<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/restore"><i class="fas fa-eye"></i> Restaurer le point</a>
+						<?php if ($hasHistory) { ?>
+							<select id="PoiHistory">
+								<?php foreach ($PoiHistory->objs as $row) { ?>
+									<?php
+										$isSelected = $row->version_id == $poi->version_id ? 'selected' : '';
+										$isActive = $row->is_archive == "f" ? '&bull; ' : '';
+										$formattedDate = datefmt_format(
+											$user->datetimeshort_format,
+											date_create($row->update_date, new DateTimeZone("UTC"))
+										);
+									?>
+									<option <?=$isSelected?> value="<?=$row->version_id?>"><?=$isActive?><?=$formattedDate?></option>
+								<?php } ?>
+							</select>
 						<?php } ?>
-					<?php } ?>
+
+						<?php if ($canEditPoi) { ?>
+							<?=$hasHistory ? ' &mdash; ' : ''?>
+							<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/edit">
+								<i class="fas fa-pencil-alt"></i> Éditer le point
+							</a>
+							&mdash;
+							<?php if ($poi->is_public == 't') { ?>
+								<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/delete">
+									<i class="fas fa-trash"></i> Effacer le point
+								</a>
+							<?php } else { ?>
+								<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/restore">
+									<i class="fas fa-eye"></i> Restaurer le point
+								</a>
+							<?php } ?>
+						<?php } ?>
+
+						<?php if ($canUnlinkPoi) { ?>
+							<?=($hasHistory || $canEditPoi) ? ' &mdash; ' : ''?>
+							<a
+								href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/unlink-source?source_version=<?=(int)$poi->version_id?>"
+								onclick="return confirm('Délier cette source et créer un POI séparé ?')"
+							>
+								<i class="fas fa-unlink"></i> Délier
+							</a>
+						<?php } ?>
 					</span>
 				<?php } ?>
 

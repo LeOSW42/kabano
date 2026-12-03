@@ -7,6 +7,7 @@
 require_once($config['models_folder']."d.poi.php");
 require_once($config['models_folder']."d.comments.php");
 require_once($config['models_folder']."d.users.php");
+require_once($config['models_folder']."d.poi_duplicates.php");
 require_once($config['includes_folder']."poi_types.struct.php");
 
 $head['css'] = "d.index.css;d.poi.css";
@@ -207,9 +208,47 @@ switch ($controller->splitted_url[1]) {
 	default:
 		// Affichage / édition / suppression d’un POI
 		if ($poi->checkPermalink($controller->splitted_url[1], $user->rankIsHigher("premium"))) {
+			if (
+				isset($controller->splitted_url[2])
+				&& $controller->splitted_url[2] === 'unlink-source'
+			) {
+				if (!$user->rankIsHigher('moderator')) {
+					$notfound = 1;
+					break;
+				}
 
+				$sourceVersionId = filter_var(
+					$_GET['source_version'] ?? null,
+					FILTER_VALIDATE_INT
+				);
+
+				if ($sourceVersionId === false || $sourceVersionId === null || $sourceVersionId < 1) {
+					$notfound = 1;
+					break;
+				}
+
+				try {
+					$duplicatesModel = new Kabano\PoiDuplicates();
+					$duplicatesModel->splitSourceVersion(
+						(int)$poi->content_id,
+						(int)$sourceVersionId
+					);
+				} catch (\Throwable $e) {
+					error_log('Erreur lors du déliage d’une source POI : ' . $e->getMessage());
+					http_response_code(500);
+					exit('Impossible de délier cette source.');
+				}
+
+				header(
+					'Location: '
+					. $config['rel_root_folder']
+					. 'poi/'
+					. rawurlencode($poi->permalink)
+				);
+				exit;
+			}
 			// Suppression
-			if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "delete" && $user->rankIsHigher("moderator")) {
+			else if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "delete" && $user->rankIsHigher("moderator")) {
 				$poi->delete();
 				header('Location: '.$config['rel_root_folder']."poi/".$poi->permalink);
 			}

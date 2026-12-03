@@ -540,6 +540,279 @@ class PoiDuplicates
         ];
     }
 
+    public function splitSourceVersion(int $contentId, int $sourceVersionId): void
+    {
+        $con = sql_connect();
+
+        if (pg_query($con, "BEGIN") === false) {
+            $error = pg_last_error($con);
+            pg_close($con);
+            throw new \RuntimeException($error);
+        }
+
+        try {
+            $contentResult = $this->query(
+                $con,
+                "SELECT
+                    id,
+                    permalink,
+                    creation_date,
+                    is_public,
+                    is_commentable,
+                    poi_type
+                FROM contents
+                WHERE id = $1
+                    AND type = 'poi'
+                FOR UPDATE",
+                [$contentId]
+            );
+
+            $content = pg_fetch_assoc($contentResult);
+
+            if (!$content) {
+                throw new \RuntimeException("Le POI est introuvable.");
+            }
+
+            $sourceResult = $this->query(
+                $con,
+                "SELECT specs.source_id, specs.remote_source_id
+                FROM content_versions
+                INNER JOIN content_locales
+                    ON content_locales.id = content_versions.locale_id
+                INNER JOIN content_version_poi_specifications specs
+                    ON specs.content_version_id = content_versions.id
+                WHERE content_locales.content_id = $1
+                    AND content_versions.id = $2
+                    AND content_versions.is_archive = FALSE
+                    AND specs.source_id IS NOT NULL
+                LIMIT 1",
+                [$contentId, $sourceVersionId]
+            );
+
+            $selectedSource = pg_fetch_assoc($sourceResult);
+
+            if (!$selectedSource) {
+                throw new \RuntimeException(
+                    "La source sélectionnée n'est plus active sur ce POI."
+                );
+            }
+
+            $sourceCountResult = $this->query(
+                $con,
+                "SELECT COUNT(*) AS source_count
+                FROM (
+                    SELECT
+                        specs.source_id,
+                        COALESCE(specs.remote_source_id, '') AS remote_source_id
+                    FROM content_locales
+                    INNER JOIN content_versions
+                        ON content_versions.locale_id = content_locales.id
+                    INNER JOIN content_version_poi_specifications specs
+                        ON specs.content_version_id = content_versions.id
+                    WHERE content_locales.content_id = $1
+                        AND content_versions.is_archive = FALSE
+                        AND specs.source_id IS NOT NULL
+                    GROUP BY
+                        specs.source_id,
+                        COALESCE(specs.remote_source_id, '')
+                ) active_sources",
+                [$contentId]
+            );
+
+            $sourceCount = (int)pg_fetch_assoc($sourceCountResult)['source_count'];
+
+            if ($sourceCount < 2) {
+                throw new \RuntimeException(
+                    "Ce POI n'a plus plusieurs sources à délier."
+                );
+            }
+
+            $versionsResult = $this->query(
+                $con,
+                "SELECT
+                    content_versions.id AS version_id,
+                    content_versions.locale_id,
+                    content_locales.locale,
+                    content_locales.author
+                FROM content_versions
+                INNER JOIN content_locales
+                    ON content_locales.id = content_versions.locale_id
+                INNER JOIN content_version_poi_specifications specs
+                    ON specs.content_version_id = content_versions.id
+                WHERE content_locales.content_id = $1
+                    AND specs.source_id = $2
+                    AND specs.remote_source_id IS NOT DISTINCT FROM $3
+                ORDER BY content_versions.version, content_versions.id",
+                [
+                    $contentId,
+                    $selectedSource['source_id'],
+                    $selectedSource['remote_source_id']
+                ]
+            );
+
+            $versions = [];
+
+            while ($row = pg_fetch_assoc($versionsResult)) {
+                $versions[] = $row;
+            }
+
+            if (empty($versions)) {
+                throw new \RuntimeException(
+                    "Aucune version n'a été trouvée pour cette source."
+                );
+            }
+
+            $sourceSuffix = preg_replace(
+                '/[^a-zA-Z0-9-]+/',
+                '-',
+                $selectedSource['source_id']
+                    . '-'
+                    . ($selectedSource['remote_source_id'] ?? 'source')
+            );
+            $sourceSuffix = trim((string)$sourceSuffix, '-');
+
+            if ($sourceSuffix === '') {
+                $sourceSuffix = 'source';
+            }
+
+            $basePermalink = substr(
+                $content['permalink'] . '-' . $sourceSuffix,
+                0,
+                255
+            );
+            $newPermalink = $basePermalink;
+            $suffix = 2;
+
+            while (true) {
+                $permalinkResult = $this->query(
+                    $con,
+                    "SELECT 1 FROM contents WHERE permalink = $1 LIMIT 1",
+                    [$newPermalink]
+                );
+
+                if (pg_num_rows($permalinkResult) === 0) {
+                    break;
+                }
+
+                $extra = '-' . $suffix;
+                $newPermalink = substr(
+                    $basePermalink,
+                    0,
+                    255 - strlen($extra)
+                ) . $extra;
+                $suffix++;
+            }
+
+            $newContentResult = $this->query(
+                $con,
+                "INSERT INTO contents (
+                    permalink,
+                    creation_date,
+                    is_public,
+                    is_commentable,
+                    type,
+                    poi_type
+                )
+                VALUES ($1, $2, $3, $4, 'poi', $5)
+                RETURNING id",
+                [
+                    $newPermalink,
+                    $content['creation_date'],
+                    $content['is_public'],
+                    $content['is_commentable'],
+                    $content['poi_type']
+                ]
+            );
+
+            $newContentId = (int)pg_fetch_assoc($newContentResult)['id'];
+            $newLocaleIds = [];
+
+            foreach ($versions as $version) {
+                $oldLocaleId = (int)$version['locale_id'];
+
+                if (!isset($newLocaleIds[$oldLocaleId])) {
+                    $newLocaleResult = $this->query(
+                        $con,
+                        "INSERT INTO content_locales (
+                            content_id,
+                            locale,
+                            author
+                        )
+                        VALUES ($1, $2, $3)
+                        RETURNING id",
+                        [
+                            $newContentId,
+                            $version['locale'],
+                            $version['author']
+                        ]
+                    );
+
+                    $newLocaleId =
+                        (int)pg_fetch_assoc($newLocaleResult)['id'];
+                    $newLocaleIds[$oldLocaleId] = $newLocaleId;
+
+                    $this->query(
+                        $con,
+                        "INSERT INTO content_contributors (content, contributor)
+                        SELECT $1, contributor
+                        FROM content_contributors
+                        WHERE content = $2
+                        ON CONFLICT (content, contributor) DO NOTHING",
+                        [$newLocaleId, $oldLocaleId]
+                    );
+                }
+
+                $this->query(
+                    $con,
+                    "UPDATE content_versions
+                    SET locale_id = $1
+                    WHERE id = $2",
+                    [
+                        $newLocaleIds[$oldLocaleId],
+                        (int)$version['version_id']
+                    ]
+                );
+            }
+
+            $this->query(
+                $con,
+                "DELETE FROM content_contributors
+                WHERE content IN (
+                    SELECT locale.id
+                    FROM content_locales locale
+                    WHERE locale.content_id = $1
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM content_versions version
+                            WHERE version.locale_id = locale.id
+                        )
+                )",
+                [$contentId]
+            );
+
+            $this->query(
+                $con,
+                "DELETE FROM content_locales locale
+                WHERE locale.content_id = $1
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM content_versions version
+                        WHERE version.locale_id = locale.id
+                    )",
+                [$contentId]
+            );
+
+            if (pg_query($con, "COMMIT") === false) {
+                throw new \RuntimeException(pg_last_error($con));
+            }
+        } catch (\Throwable $e) {
+            pg_query($con, "ROLLBACK");
+            throw $e;
+        } finally {
+            pg_close($con);
+        }
+    }
+
     private function orderedIds(int $idA, int $idB): array
     {
         if ($idA === $idB || $idA < 1 || $idB < 1) {
