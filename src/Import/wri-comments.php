@@ -125,6 +125,12 @@ class WriCommentImporter
 				$comment['date_commentaire'] ?? ''
 			);
 
+			if ($externalAuthor === '') {
+				$externalAuthor = 'Contributeur anonyme';
+			}
+
+			$externalAuthor .= ' sur refuges.info';
+
 			if (
 				!preg_match('/^\d+$/', $remoteId)
 				|| !isset($contentByPoint[$pointId])

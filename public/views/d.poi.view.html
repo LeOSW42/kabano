@@ -9,14 +9,21 @@
 		<?php include('blocks/d.nav.html'); ?>
 
 		<?php
-			$isArchiveOrPrivate = $poi->is_archive == "t" || $poi->is_public == "f";
+			$isArchiveOrPrivate =
+				$poi->is_archive == "t"
+				|| $poi->is_public == "f";
 			$canViewHistory = $user->rankIsHigher('premium');
 			$canModerate = $user->rankIsHigher('moderator');
 			$canWriteComment = $user->rankIsHigher("registered");
-			$canOpenCommentForm = $canWriteComment && !$isArchiveOrPrivate;
-			$hasHistory = isset($PoiHistory);
 			$isVisitor = $user->rank == "visitor";
 			$isCommentable = $poi->is_commentable == 't';
+			$isKabSource = $poi->source_id === 'kab';
+			$canOpenCommentForm =
+				$isKabSource
+				&& $canWriteComment
+				&& !$isArchiveOrPrivate
+				&& $isCommentable;
+			$hasHistory = isset($PoiHistory);
 		?>
 
 		<!-- Map canvas -->
@@ -30,9 +37,11 @@
 				<!-- POI header -->
 				<h1 class="flex_line">
 					<span class="poi-icon-wrapper" data-tooltip="<?=htmlspecialchars($poi_types[$poi->poi_type][4] ?? '')?>">
-						<img class="poi-icon"
-							 src="<?=$config['rel_root_folder']?>views/img/<?=$poi->poi_type?>.svg"
-							 alt="">
+						<img
+							class="poi-icon"
+							src="<?=$config['rel_root_folder']?>views/img/<?=$poi->poi_type?>.svg"
+							alt=""
+						>
 					</span>
 					<span><?=$poi->name?></span>
 				</h1>
@@ -92,15 +101,25 @@
 								);
 
 								if ($isSelected) {
-									$sourceLabel = '<strong>' . $sourceLabel . '</strong>';
+									$sourceLabel =
+										'<strong>'.$sourceLabel.'</strong>';
 								}
 
 								$sourceLinks[] =
-									'<a href="' . htmlspecialchars($sourceUrl, ENT_QUOTES, 'UTF-8') . '"'
-									. ($isSelected ? ' class="selected" aria-current="page"' : '')
-									. '>'
-									. $sourceLabel
-									. '</a>';
+									'<a href="'
+									.htmlspecialchars(
+										$sourceUrl,
+										ENT_QUOTES,
+										'UTF-8'
+									).'"'
+									.(
+										$isSelected
+											? ' class="selected" aria-current="page"'
+											: ''
+									)
+									.'>'
+									.$sourceLabel
+									.'</a>';
 							}
 						?>
 
@@ -110,7 +129,10 @@
 
 				<?php
 					$canEditPoi = $canModerate
-						&& in_array('kab', array_column($poi->sources, 'source_id'));
+						&& in_array(
+							'kab',
+							array_column($poi->sources, 'source_id')
+						);
 
 					$activeSourceVersionIds = array_map(
 						'strval',
@@ -119,7 +141,11 @@
 
 					$canUnlinkPoi = $canModerate
 						&& count($poi->sources) > 1
-						&& in_array((string)$poi->version_id, $activeSourceVersionIds, true);
+						&& in_array(
+							(string)$poi->version_id,
+							$activeSourceVersionIds,
+							true
+						);
 				?>
 
 				<?php if ($canViewHistory) { ?>
@@ -128,14 +154,28 @@
 							<select id="PoiHistory">
 								<?php foreach ($PoiHistory->objs as $row) { ?>
 									<?php
-										$isSelected = $row->version_id == $poi->version_id ? 'selected' : '';
-										$isActive = $row->is_archive == "f" ? '&bull; ' : '';
+										$isSelected =
+											$row->version_id == $poi->version_id
+												? 'selected'
+												: '';
+										$isActive =
+											$row->is_archive == "f"
+												? '&bull; '
+												: '';
 										$formattedDate = datefmt_format(
 											$user->datetimeshort_format,
-											date_create($row->update_date, new DateTimeZone("UTC"))
+											date_create(
+												$row->update_date,
+												new DateTimeZone("UTC")
+											)
 										);
 									?>
-									<option <?=$isSelected?> value="<?=$row->version_id?>"><?=$isActive?><?=$formattedDate?></option>
+									<option
+										<?=$isSelected?>
+										value="<?=$row->version_id?>"
+									>
+										<?=$isActive?><?=$formattedDate?>
+									</option>
 								<?php } ?>
 							</select>
 						<?php } ?>
@@ -173,20 +213,19 @@
 				<br>
 
 				<?php
-				$poiFields = $poi_types[$poi->poi_type][5];
-				$poiValues = $poi->parameters ?? [];
+					$poiFields = $poi_types[$poi->poi_type][5];
+					$poiValues = $poi->parameters ?? [];
 
-				// Séparer les booléens des autres champs
-				$boolFields = [];
-				$otherFields = [];
+					$boolFields = [];
+					$otherFields = [];
 
-				foreach ($poiFields as $key => $label) {
-					if ($key[0] === 'b') {
-						$boolFields[$key] = $label;
-					} else {
-						$otherFields[$key] = $label;
+					foreach ($poiFields as $key => $label) {
+						if ($key[0] === 'b') {
+							$boolFields[$key] = $label;
+						} else {
+							$otherFields[$key] = $label;
+						}
 					}
-				}
 				?>
 
 				<div id="specific_form" class="view-mode">
@@ -197,60 +236,60 @@
 							$type = $key[0];
 						?>
 
-						<div class="field field-<?= $type ?>">
-							<label><?= $label ?></label>
+						<div class="field field-<?=$type?>">
+							<label><?=$label?></label>
 
 							<?php if ($type === 'n'): ?>
-								<span class="inline-value"><?= $value !== null ? $value : "<em>—</em>" ?></span>
+								<span class="inline-value">
+									<?=$value !== null ? $value : "<em>—</em>"?>
+								</span>
 
 							<?php elseif ($type === 't'): ?>
 								<div class="field-value">
-									<?= $value
+									<?=$value
 										? \Michelf\MarkdownExtra::defaultTransform($value)
-										: "<em>Aucune information.</em>" ?>
+										: "<em>Aucune information.</em>"?>
 								</div>
 
 							<?php elseif ($type === 'l'): ?>
 								<span class="inline-value">
 									<?php if ($value): ?>
-										<a href="<?= htmlspecialchars($value) ?>" target="_blank"><?= $value ?></a>
+										<a
+											href="<?=htmlspecialchars($value)?>"
+											target="_blank"
+										>
+											<?=$value?>
+										</a>
 									<?php else: ?>
 										<em>—</em>
 									<?php endif; ?>
 								</span>
-
 							<?php endif; ?>
 						</div>
-
-
 					<?php endforeach; ?>
 
 					<!-- Boolean grid -->
 					<?php if (!empty($boolFields)): ?>
-					<?php
-						$boolIcons = [
-							0 => "<span class='boolean-pill boolean-no'>❌</span>",
-							1 => "<span class='boolean-pill boolean-maybe'>❓</span>",
-							2 => "<span class='boolean-pill boolean-yes'>✔️</span>",
-							-1 => "<span class='boolean-pill boolean-unknown'>➖</span>"
-						];
-					?>
+						<?php
+							$boolIcons = [
+								0 => "<span class='boolean-pill boolean-no'>❌</span>",
+								1 => "<span class='boolean-pill boolean-maybe'>❓</span>",
+								2 => "<span class='boolean-pill boolean-yes'>✔️</span>",
+								-1 => "<span class='boolean-pill boolean-unknown'>➖</span>"
+							];
+						?>
 
 						<div class="bool-grid">
 							<?php foreach ($boolFields as $key => $label): ?>
 								<?php $icon = $boolIcons[$poiValues[$key] ?? 2]; ?>
 								<div class="bool-cell">
-									<div class="bool-label"><?= $label ?></div>
-									<div class="bool-icon"><?= $icon ?></div>
+									<div class="bool-label"><?=$label?></div>
+									<div class="bool-icon"><?=$icon?></div>
 								</div>
 							<?php endforeach; ?>
 						</div>
 					<?php endif; ?>
 				</div>
-
-				<?php
-					$isKabSource = $poi->source_id === 'kab';
-				?>
 
 				<?php if (isset($poi_comments) && $poi_comments->number > 0) { ?>
 					<div id="comments_photos_gallery" class="gallery">
@@ -260,13 +299,22 @@
 								&& $comment->is_archive != 't'
 								&& $comment->is_public != 'f'
 							) { ?>
+								<?php
+									$photoTitle = mb_strlen(
+										$comment->comment
+									) > 50
+										? mb_substr(
+											$comment->comment,
+											0,
+											50
+										).'...'
+										: $comment->comment;
+								?>
 								<a href="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>">
 									<img
 										src="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>"
 										title="<?=htmlspecialchars(
-											mb_strlen($comment->comment) > 50
-												? mb_substr($comment->comment, 0, 50).'...'
-												: $comment->comment,
+											$photoTitle,
 											ENT_QUOTES,
 											'UTF-8'
 										)?>"
@@ -278,7 +326,9 @@
 					</div>
 
 					<script>
-						var lightbox = new SimpleLightbox('#comments_photos_gallery a');
+						var lightbox = new SimpleLightbox(
+							'#comments_photos_gallery a'
+						);
 					</script>
 				<?php } ?>
 
@@ -290,14 +340,23 @@
 							method="post"
 							enctype="multipart/form-data"
 						>
-							<div id="new_comment_label" <?=$isVisitor ? "class='sent'" : ""?>>
+							<div
+								id="new_comment_label"
+								<?=$isVisitor ? "class='sent'" : ""?>
+							>
 								<?php if ($isArchiveOrPrivate) { ?>
 									<p>Impossible de commenter un point non publié</p>
 								<?php } elseif ($canWriteComment) { ?>
-									<input name="submit" type="submit" value="Envoyer">
+									<input
+										name="submit"
+										type="submit"
+										value="Envoyer"
+									>
 									<p>Ajouter un nouveau commentaire</p>
 								<?php } else { ?>
-									<p>Veuillez vous connecter pour ajouter un commentaire</p>
+									<p>
+										Veuillez vous connecter pour ajouter un commentaire
+									</p>
 								<?php } ?>
 							</div>
 
@@ -310,19 +369,28 @@
 								></textarea>
 
 								<label for="photo" id="upload-btn">
-									<i class="fas fa-file-image"></i> Ajouter une photo
+									<i class="fas fa-file-image"></i>
+									Ajouter une photo
 								</label>
-								<input type="file" id="photo" name="photo" accept="image/*">
+								<input
+									type="file"
+									id="photo"
+									name="photo"
+									accept="image/*"
+								>
 							</div>
 						</form>
 					</div>
 
 					<script>
-						document.getElementById('photo').addEventListener('change', function() {
-							document.getElementById('upload-btn').innerHTML = this.files.length
-								? "<i class='fas fa-check-square'></i> Photo sélectionnée"
-								: "<i class='fas fa-file-image'></i> Ajouter une photo";
-						});
+						document
+							.getElementById('photo')
+							.addEventListener('change', function() {
+								document.getElementById('upload-btn').innerHTML =
+									this.files.length
+										? "<i class='fas fa-check-square'></i> Photo sélectionnée"
+										: "<i class='fas fa-file-image'></i> Ajouter une photo";
+							});
 					</script>
 				<?php } ?>
 
@@ -330,11 +398,28 @@
 					<div id="comments">
 						<?php foreach ($poi_comments->objs as $comment) { ?>
 							<?php
-								$canManageComment = $isKabSource
+								$isExternalComment =
+									!empty($comment->external_author);
+
+								$canManageComment =
+									$isKabSource
+									&& !$isExternalComment
 									&& (
 										$canModerate
 										|| $user->id == $comment->author
 									);
+
+								$commentAuthorName =
+									$isExternalComment
+										? $comment->external_author
+										: (
+											$comment->author_obj->name
+											?? 'Auteur inconnu'
+										);
+
+								$commentDate = $isExternalComment
+									? $comment->creation_date
+									: $comment->update_date;
 							?>
 
 							<article <?php
@@ -346,7 +431,10 @@
 								}
 							?>>
 								<div class="comment_title">
-									<?php if (empty($comment->external_author) && $comment->author_obj->is_avatar_present == 't') { ?>
+									<?php if (
+										!$isExternalComment
+										&& $comment->author_obj->is_avatar_present == 't'
+									) { ?>
 										<img
 											alt="Avatar"
 											class="icon avatar"
@@ -356,26 +444,28 @@
 										<i class="icon fas fa-user-secret"></i>
 									<?php } ?>
 
-									<?php if (!empty($comment->external_author)) { ?>
+									<?php if ($isExternalComment) { ?>
 										<?=htmlspecialchars(
-											$comment->external_author,
+											$commentAuthorName,
 											ENT_QUOTES,
 											'UTF-8'
 										)?>
-									<?php } elseif ($user->rankIsHigher("blocked")) { ?>
+									<?php } elseif (
+										$user->rankIsHigher("blocked")
+									) { ?>
 										<a
 											class="username"
 											href="<?=$config['rel_root_folder']?>user/p/<?=$comment->author_obj->id?>"
 										>
 											<?=htmlspecialchars(
-												$comment->author_obj->name,
+												$commentAuthorName,
 												ENT_QUOTES,
 												'UTF-8'
 											)?>
 										</a>
 									<?php } else { ?>
 										<?=htmlspecialchars(
-											$comment->author_obj->name ?? 'Auteur inconnu',
+											$commentAuthorName,
 											ENT_QUOTES,
 											'UTF-8'
 										)?>
@@ -385,24 +475,32 @@
 										echo datefmt_format(
 											$user->datetime_format,
 											date_create(
-												$comment->update_date,
+												$commentDate,
 												new DateTimeZone("UTC")
 											)
 										);
 									?>
 
-									<?php if ($canManageComment && $comment->is_public == 't') { ?>
+									<?php if (
+										$canManageComment
+										&& $comment->is_public == 't'
+									) { ?>
 										<span class="delete_link">
 											<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/delete_comment/<?=$comment->id?>">
-												<i class="fas fa-trash"></i> Effacer le commentaire
+												<i class="fas fa-trash"></i>
+												Effacer le commentaire
 											</a>
 										</span>
 									<?php } ?>
 
-									<?php if ($canManageComment && $comment->is_public == 'f') { ?>
+									<?php if (
+										$canManageComment
+										&& $comment->is_public == 'f'
+									) { ?>
 										<span class="delete_link">
 											<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/restore_comment/<?=$comment->id?>">
-												<i class="fas fa-eye"></i> Restaurer le commentaire
+												<i class="fas fa-eye"></i>
+												Restaurer le commentaire
 											</a>
 										</span>
 									<?php } ?>
@@ -433,16 +531,23 @@
 
 						foreach ($poi->sources as $source) {
 							if ($source['source_id'] === $poi->source_id) {
-								$licenseName = $source['license_name'] ?? null;
+								$licenseName =
+									$source['license_name'] ?? null;
 								break;
 							}
 						}
 
 						$sourceUrl = match ($poi->source_id) {
-							'prc' => 'http://www.pyrenees-refuges.com/fr/affiche.php?numenr='
-								.rawurlencode((string)$poi->remote_source_id),
-							'wri' => 'https://refuges.info/point/'
-								.rawurlencode((string)$poi->remote_source_id),
+							'prc' =>
+								'http://www.pyrenees-refuges.com/fr/affiche.php?numenr='
+								.rawurlencode(
+									(string)$poi->remote_source_id
+								),
+							'wri' =>
+								'https://refuges.info/point/'
+								.rawurlencode(
+									(string)$poi->remote_source_id
+								),
 							default => null
 						};
 
@@ -485,51 +590,60 @@
 			var poi_lat = <?=$poi->lat?>;
 			var poi_lon = <?=$poi->lon?>;
 			var poi_type = "<?=$poi->poi_type?>";
-			var poi_usable = <?= ((int)($poi->parameters['b_usable'] ?? -1) === 2) ? 'true' : 'false' ?>;
+			var poi_usable =
+				<?=((int)($poi->parameters['b_usable'] ?? -1) === 2) ? 'true' : 'false'?>;
 			var poi_mode = "view";
 			var root = "<?=$config['rel_root_folder']?>";
 
-		    // POI icons
 			window.poi_style_map = {
-				<?php foreach($poi_types as $k => $t) {
+				<?php foreach ($poi_types as $k => $t) {
 					$color = isset($t[2]) ? $t[2] : '#ef2929';
 					$size = isset($t[6]) ? (int)$t[6] : 16;
 					$shape = isset($t[7]) ? $t[7] : 'square';
-					$icon = isset($t[3]) ? $config['views_url']."img/".$t[3].".svg" : $config['views_url']."img/default.svg";
+					$icon = isset($t[3])
+						? $config['views_url']."img/".$t[3].".svg"
+						: $config['views_url']."img/default.svg";
 				?>
-					"<?=$k?>": { color: "<?=$color?>", size: <?=$size?>, shape: "<?=$shape?>", icon: "<?=$icon?>" },
+					"<?=$k?>": {
+						color: "<?=$color?>",
+						size: <?=$size?>,
+						shape: "<?=$shape?>",
+						icon: "<?=$icon?>"
+					},
 				<?php } ?>
-					"default": { color: "#ef2929", size: 16, shape: "square", icon: "<?=$config['views_url']?>third/leaflet/images/marker-icon.png" }
+				"default": {
+					color: "#ef2929",
+					size: 16,
+					shape: "square",
+					icon: "<?=$config['views_url']?>third/leaflet/images/marker-icon.png"
+				}
 			};
 		</script>
 
 		<?php if ($canViewHistory) { ?>
-		<!-- History selector -->
-		<script type="text/javascript">
-			$("#PoiHistory").change(function() {
-				window.location.href =
-					"<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>"
-					+ "?source_version="
-					+ encodeURIComponent($(this).val());
-			});
-		</script>
+			<script>
+				$("#PoiHistory").change(function() {
+					window.location.href =
+						"<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>"
+						+ "?source_version="
+						+ encodeURIComponent($(this).val());
+				});
+			</script>
 		<?php } ?>
 
 		<?php if ($canOpenCommentForm) { ?>
-		<!-- Comment form toggle -->
-		<script type="text/javascript">
-			$( "#new_comment_label" ).click(function() {
-				$( "#new_comment_form" ).show(400);
-				$( "#new_comment_label input" ).show(0);
-				$( "#new_comment_label").addClass('sent');
-			});
-		</script>
+			<script>
+				$("#new_comment_label").click(function() {
+					$("#new_comment_form").show(400);
+					$("#new_comment_label input").show(0);
+					$("#new_comment_label").addClass('sent');
+				});
+			</script>
 		<?php } ?>
 
-		<!-- Scroll helper -->
-		<script type="text/javascript">
-			$( "#slide-icon" ).click(function() {
-				$( "html, body" ).animate({scrollTop: "300px"});
+		<script>
+			$("#slide-icon").click(function() {
+				$("html, body").animate({scrollTop: "300px"});
 			});
 		</script>
 
