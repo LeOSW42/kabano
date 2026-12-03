@@ -52,7 +52,7 @@ $poi_types = array(
             'b_wood'        => "🌲 Bois à proximité ?",
             'b_fireplace'   => "🔥 Cheminée ou poêle à bois ?",
             'b_toilet'      => "🚽 Latrines ou toilettes ?",
-            'l_water'       => "URL du site web :"
+            'l_website'       => "URL du site web :"
         )
         , 18, "square"
     ),
@@ -66,7 +66,7 @@ $poi_types = array(
             'b_usable'      => "🚫 Gîte condamné, détruit ou fermé ?",
             'n_bed'         => "🛏️ Nombre de places prévues pour dormir :",
             'b_water'       => "💧 Possibilité de se ravitailler en eau ?",
-            'l_water'       => "URL du site web :"
+            'l_website'       => "URL du site web :"
         )
         , 16, "square"
     ),
@@ -92,7 +92,7 @@ $poi_types = array(
             't_description' => "📝 Description du camping et remarques",
             'n_bed'         => "⛺ Nombre d'emplacements :",
             'b_water'       => "💧 Possibilité de se ravitailler en eau ?",
-            'l_water'       => "URL du site web :"
+            'l_website'       => "URL du site web :"
         )
         , 18, "triangle"
     )

@@ -236,7 +236,7 @@ class PrcMapper
 					$params[$key] = -1;
 					break;
 
-				case 'l_water':
+				case 'l_website':
 					$params[$key] = null;
 					break;
 
