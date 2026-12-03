@@ -158,40 +158,121 @@ class WriMapper
         $params = [];
 
         foreach ($fields as $key => $label) {
-
             switch (true) {
-
-                // TEXTES
                 case str_starts_with($key, 't_'):
-                    $params[$key] = match ($key) {
-                        't_owner'       => $p['proprio']['valeur'] ?? '',
-                        't_access'      => $p['acces']['valeur'] ?? '',
+                    $value = match ($key) {
+                        't_owner' => $p['proprio']['valeur'] ?? '',
+                        't_access' => $p['acces']['valeur'] ?? '',
                         't_description' => $p['remarque']['valeur'] ?? '',
-                        default         => '',
+                        default => '',
                     };
+                    $params[$key] = $this->bbcodeToMarkdown($value);
                     break;
 
-                // BOOLÉENS
                 case str_starts_with($key, 'b_'):
                     $params[$key] = $this->guessBoolean($key, $p);
                     break;
 
-                // NUMÉRIQUES
                 case str_starts_with($key, 'n_'):
                     $params[$key] = $this->guessNumeric($key, $p);
                     break;
 
-                // LIENS
                 case str_starts_with($key, 'l_'):
                     $params[$key] = null; // Non géré par WRI
                     break;
 
                 default:
-                    $params[$key] = "";
+                    $params[$key] = '';
             }
         }
 
         return $params;
+    }
+
+    private function bbcodeToMarkdown($value): string
+    {
+        if (!is_string($value) || $value === '') {
+            return '';
+        }
+
+        $value = preg_replace(
+            '/<br\s*\/?>/i',
+            "\n",
+            $value
+        );
+
+        $value = strip_tags($value);
+
+        // Convertit les liens BBCode seulement si leur URL utilise HTTP ou HTTPS.
+        $value = preg_replace_callback(
+            '/\[url(?:=([^\]]+))?\](.*?)\[\/url\]/is',
+            static function (array $matches): string {
+                $url = trim(
+                    $matches[1] !== ''
+                        ? $matches[1]
+                        : strip_tags($matches[2])
+                );
+                $label = trim($matches[2]);
+
+                if (
+                    !filter_var($url, FILTER_VALIDATE_URL)
+                    || !preg_match('/^https?:\/\//i', $url)
+                ) {
+                    return $label !== '' ? $label : $url;
+                }
+
+                $url = str_replace(
+                    ['(', ')', ' '],
+                    ['%28', '%29', '%20'],
+                    $url
+                );
+
+                if ($label === '') {
+                    $label = $url;
+                }
+
+                $label = str_replace(
+                    [ '\\', ']' ],
+                    [ '\\\\', '\\]' ],
+                    $label
+                );
+
+                return '[' . $label . '](<' . $url . '>)';
+            },
+            $value
+        );
+
+        // Conversions des mises en forme usuelles.
+        $value = preg_replace('/\[b\](.*?)\[\/b\]/is', '**$1**', $value);
+        $value = preg_replace('/\[i\](.*?)\[\/i\]/is', '*$1*', $value);
+        $value = preg_replace('/\[s\](.*?)\[\/s\]/is', '~~$1~~', $value);
+
+        // Markdown n'a pas d'équivalent standard à l'underline.
+        $value = preg_replace('/\[\/?u\]/i', '', $value);
+
+        // Transforme les citations en blocs Markdown.
+        $value = preg_replace_callback(
+            '/\[quote(?:=[^\]]*)?\](.*?)\[\/quote\]/is',
+            static function (array $matches): string {
+                $lines = preg_split('/\r\n|\r|\n/', trim($matches[1]));
+
+                return "\n\n> " . implode(
+                    "\n> ",
+                    $lines === false ? [] : $lines
+                ) . "\n\n";
+            },
+            $value
+        );
+
+        // Transforme les éléments de liste BBCode en puces Markdown.
+        $value = preg_replace('/\[\*\]|\[li\]/i', "\n- ", $value);
+        $value = preg_replace('/\[\/li\]/i', "\n", $value);
+        $value = preg_replace('/\[\/?list(?:=[^\]]*)?\]/i', "\n", $value);
+
+        // Retire les balises BBCode restantes, en gardant leur contenu.
+        $value = preg_replace('/\[[\/!]?[a-z][^\]]*\]/i', '', $value);
+
+        return trim((string)$value);
     }
 
     private function guessBoolean(string $key, array $p): int
