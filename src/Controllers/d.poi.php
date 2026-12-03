@@ -248,13 +248,13 @@ switch ($controller->splitted_url[1]) {
 				exit;
 			}
 			// Suppression
-			else if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "delete" && $user->rankIsHigher("moderator")) {
+			else if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "delete" && $poi->source_id === 'kab' && $user->rankIsHigher("moderator")) {
 				$poi->delete();
 				header('Location: '.$config['rel_root_folder']."poi/".$poi->permalink);
 			}
 
 			// Restauration
-			else if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "restore" && $user->rankIsHigher("moderator")) {
+			else if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "restore" && $poi->source_id === 'kab' && $user->rankIsHigher("moderator")) {
 				$poi->restore();
 				header('Location: '.$config['rel_root_folder']."poi/".$poi->permalink);
 			}
@@ -400,7 +400,7 @@ switch ($controller->splitted_url[1]) {
 				}
 
 				// Création d’un commentaire
-				if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "new_comment") {
+				if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "new_comment" && $poi->source_id === 'kab' && $poi->is_commentable === 't' && $poi->is_public === 't' && $poi->is_archive !== 't' ) {
 					if (isset($_POST['submit']) && $user->rankIsHigher("registered")) {
 						$Comment = new Kabano\Comment();
 						$Comment->locale = $user->locale;
@@ -475,7 +475,7 @@ switch ($controller->splitted_url[1]) {
 				}
 
 				// Suppression d’un commentaire
-				if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "delete_comment") {
+				if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "delete_comment" && $poi->source_id === 'kab') {
 					if (isset($controller->splitted_url[3]) && is_numeric($controller->splitted_url[3])) {
 						$Comment = new Kabano\Comment();
 						if ($Comment->checkId($controller->splitted_url[3]))
@@ -485,7 +485,7 @@ switch ($controller->splitted_url[1]) {
 				}
 
 				// Restauration d’un commentaire
-				if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "restore_comment") {
+				if (isset($controller->splitted_url[2]) && $controller->splitted_url[2] == "restore_comment" && $poi->source_id === 'kab') {
 					if (isset($controller->splitted_url[3]) && is_numeric($controller->splitted_url[3])) {
 						$Comment = new Kabano\Comment();
 						if ($Comment->checkId($controller->splitted_url[3]))
@@ -494,16 +494,17 @@ switch ($controller->splitted_url[1]) {
 					}
 				}
 
-				// Commentaires
-				if ($poi->is_commentable == "t") {
-					$poi_comments = new Kabano\Comments();
-					$poi_comments->listComments($poi->content_id, ($user->rankIsHigher("premium")));
+				// Commentaires : visibles quelle que soit la source du POI.
+				$poi_comments = new Kabano\Comments();
+				$poi_comments->listComments(
+					$poi->content_id,
+					$user->rankIsHigher("premium")
+				);
 
-					foreach ($poi_comments->objs as $comment) {
-						$comment->md2html();
-						$comment->author_obj = new Kabano\User();
-						$comment->author_obj->checkId($comment->author);
-					}
+				foreach ($poi_comments->objs as $comment) {
+					$comment->md2html();
+					$comment->author_obj = new Kabano\User();
+					$comment->author_obj->checkId($comment->author);
 				}
 
 				// Auteur

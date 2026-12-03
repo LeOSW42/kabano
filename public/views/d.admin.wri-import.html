@@ -10,34 +10,104 @@
         <section>
             <h1><?=$head['title']?></h1>
 
-            <p id="wri-status">Préparation de l’import…</p>
+            <div class="wri-actions" role="group" aria-label="Type d’import WRI">
+                <button
+                    type="button"
+                    class="wri-button"
+                    data-mode="fiches"
+                >
+                    <i class="fas fa-map-marker-alt"></i>
+                    Importer les fiches
+                </button>
+
+                <button
+                    type="button"
+                    class="wri-button"
+                    data-mode="comments"
+                >
+                    <i class="fas fa-comments"></i>
+                    Importer les commentaires
+                </button>
+
+                <button
+                    type="button"
+                    class="wri-button"
+                    data-mode="photos"
+                >
+                    <i class="fas fa-images"></i>
+                    Importer les photos
+                </button>
+            </div>
+
+            <p id="wri-status" aria-live="polite">
+                Choisissez le type d’import à lancer.
+            </p>
 
             <progress
                 id="wri-progress"
                 value="0"
                 max="1"
                 style="width: 100%;"
+                hidden
             ></progress>
 
-            <p id="wri-count">0 point analysé.</p>
-            <p id="wri-result"></p>
+            <p id="wri-count"></p>
+            <p id="wri-result" aria-live="polite"></p>
         </section>
 
+        <style>
+            .wri-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.75rem;
+                margin: 1.5rem 0;
+            }
+
+            .wri-button {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.5rem;
+                min-height: 2.75rem;
+                padding: 0.65rem 1rem;
+                border: 1px solid #245b83;
+                border-radius: 0.35rem;
+                background: #2f719f;
+                color: #fff;
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+            }
+
+            .wri-button:hover:not(:disabled),
+            .wri-button:focus-visible {
+                background: #245b83;
+            }
+
+            .wri-button:focus-visible {
+                outline: 3px solid #f0c64a;
+                outline-offset: 2px;
+            }
+
+            .wri-button:disabled {
+                opacity: 0.6;
+                cursor: wait;
+            }
+
+            #wri-progress:not([hidden]) {
+                display: block;
+                margin-top: 1rem;
+            }
+        </style>
+
         <script>
-            const startUrl = new URL(window.location.href);
-            startUrl.searchParams.set('action', 'start');
-
-            const batchUrl = new URL(window.location.href);
-            batchUrl.searchParams.set('action', 'batch');
-
-            const statusElement =
-                document.getElementById('wri-status');
-            const progressElement =
-                document.getElementById('wri-progress');
-            const countElement =
-                document.getElementById('wri-count');
-            const resultElement =
-                document.getElementById('wri-result');
+            const statusElement = document.getElementById('wri-status');
+            const progressElement = document.getElementById('wri-progress');
+            const countElement = document.getElementById('wri-count');
+            const resultElement = document.getElementById('wri-result');
+            const importButtons = [
+                ...document.querySelectorAll('.wri-button')
+            ];
 
             async function fetchJson(url) {
                 const response = await fetch(url, {
@@ -51,80 +121,132 @@
                 try {
                     result = JSON.parse(body);
                 } catch (error) {
-                    const excerpt = body
-                        .replace(/\s+/g, ' ')
-                        .slice(0, 300);
-
                     throw new Error(
                         'Réponse serveur non JSON (HTTP '
                         + response.status
-                        + ') : '
-                        + (excerpt || 'réponse vide')
+                        + ').'
                     );
                 }
 
                 if (!response.ok) {
                     throw new Error(
-                        result.message
-                        || 'Erreur HTTP ' + response.status
+                        result.message || 'Erreur HTTP ' + response.status
                     );
                 }
 
                 return result;
             }
 
-            async function processNextBatch(offset) {
-                batchUrl.searchParams.set('offset', String(offset));
+            async function processWriBatches(mode, total) {
+                let offset = 0;
+                let result;
+                let created = 0;
+                let updated = 0;
+                let photos = 0;
 
-                const result = await fetchJson(batchUrl);
+                do {
+                    const batchUrl = new URL(window.location.href);
 
-                progressElement.max =
-                    Number(result.total || 1);
-                progressElement.value =
-                    Number(result.processed || 0);
+                    if (mode === 'fiches') {
+                        batchUrl.searchParams.set('action', 'batch');
+                    } else {
+                        batchUrl.searchParams.set(
+                            'action',
+                            'comments-batch'
+                        );
+                        batchUrl.searchParams.set('mode', mode);
+                    }
 
-                statusElement.textContent =
-                    result.state === 'done'
-                        ? 'Import terminé.'
-                        : 'Import des points WRI…';
+                    batchUrl.searchParams.set('offset', String(offset));
 
-                countElement.textContent =
-                    result.processed + ' / ' + result.total
-                    + ' points analysés';
+                    result = await fetchJson(batchUrl);
+                    offset = Number(result.processed || 0);
 
-                if (result.state === 'done') {
+                    if (mode === 'fiches') {
+                        created = Number(result.created || 0);
+                        updated = Number(result.updated || 0);
+                    } else {
+                        created += Number(result.created || 0);
+                        updated += Number(result.updated || 0);
+                        photos += Number(result.photos || 0);
+                    }
+
+                    progressElement.max =
+                        Number(result.total || total || 1);
+                    progressElement.value = offset;
+
+                    countElement.textContent =
+                        offset
+                        + ' / '
+                        + Number(result.total || total || 0)
+                        + ' points traités';
+
+                    statusElement.textContent =
+                        result.state === 'done'
+                            ? 'Import terminé.'
+                            : 'Import en cours…';
+                } while (result.state !== 'done');
+
+                if (mode === 'fiches') {
                     resultElement.textContent =
-                        result.created + ' points créés, '
-                        + result.updated + ' points mis à jour.';
+                        created
+                        + ' fiches créées, '
+                        + updated
+                        + ' fiches mises à jour.';
                     return;
                 }
 
-                await processNextBatch(result.processed);
+                resultElement.textContent =
+                    created
+                    + ' commentaires créés, '
+                    + updated
+                    + ' commentaires modifiés, '
+                    + photos
+                    + ' photos importées.';
             }
 
-            async function startImport() {
+            async function startImport(mode) {
+                progressElement.hidden = false;
+                progressElement.value = 0;
+                countElement.textContent = '';
+                resultElement.textContent = '';
+
+                statusElement.textContent = 'Préparation de l’import…';
+                importButtons.forEach((button) => {
+                    button.disabled = true;
+                });
+
                 try {
+                    const startUrl = new URL(window.location.href);
+
+                    startUrl.searchParams.set(
+                        'action',
+                        mode === 'fiches' ? 'start' : 'comments-start'
+                    );
+
                     const result = await fetchJson(startUrl);
 
-                    progressElement.max =
-                        Number(result.total || 1);
-
-                    statusElement.textContent =
-                        'Points WRI chargés.';
+                    progressElement.max = Number(result.total || 1);
                     countElement.textContent =
-                        '0 / ' + result.total
-                        + ' points analysés';
+                        '0 / ' + Number(result.total || 0)
+                        + ' points traités';
 
-                    await processNextBatch(0);
+                    await processWriBatches(mode, Number(result.total || 0));
                 } catch (error) {
-                    statusElement.textContent =
-                        'Échec de l’import.';
-                    resultElement.textContent =
-                        error.message;
+                    statusElement.textContent = 'Échec de l’import.';
+                    resultElement.textContent = error.message;
+                } finally {
+                    importButtons.forEach((button) => {
+                        button.disabled = false;
+                    });
                 }
             }
 
-            startImport();
+            importButtons.forEach((button) => {
+                button.addEventListener('click', () => {
+                    startImport(button.dataset.mode);
+                });
+            });
         </script>
 
         <?php include('blocks/d.footer.html'); ?>

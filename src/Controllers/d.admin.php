@@ -362,6 +362,65 @@ if(isset($controller->splitted_url[1]) && $user->rankIsHigher("moderator")) {
 
 				$head['title'] = "Import Refuges.info";
 
+				if (in_array($_GET['action'] ?? '', ['comments-start', 'comments-batch'], true)) {
+					require_once(
+						$config['abs_root_folder']."src/Import/wri-comments.php"
+					);
+
+					header('Content-Type: application/json; charset=utf-8');
+					header('Cache-Control: no-store');
+
+					try {
+						$importer = new \Kabano\Import\WriCommentImporter();
+
+						if ($_GET['action'] === 'comments-start') {
+							echo json_encode([
+								'state' => 'ready',
+								'total' => $importer->countPoints(),
+								'processed' => 0
+							], JSON_UNESCAPED_UNICODE);
+
+							exit;
+						}
+
+						$mode = (string)($_GET['mode'] ?? '');
+						$offset = filter_var(
+							$_GET['offset'] ?? 0,
+							FILTER_VALIDATE_INT
+						);
+
+						if ($offset === false || $offset < 0) {
+							throw new \InvalidArgumentException(
+								"Position du lot WRI invalide."
+							);
+						}
+
+						$result = $importer->importBatch(
+							$mode,
+							(int)$offset,
+							50
+						);
+
+						echo json_encode([
+							'state' => $result['done'] ? 'done' : 'running',
+							'processed' => $result['processed'],
+							'total' => $result['total'],
+							'created' => $result['created'],
+							'updated' => $result['updated'],
+							'photos' => $result['photos']
+						], JSON_UNESCAPED_UNICODE);
+					} catch (\Throwable $e) {
+						http_response_code(500);
+
+						echo json_encode([
+							'state' => 'error',
+							'message' => $e->getMessage()
+						], JSON_UNESCAPED_UNICODE);
+					}
+
+					exit;
+				}
+
 				if (
 					isset($_GET['action'])
 					&& $_GET['action'] === 'start'

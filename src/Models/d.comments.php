@@ -29,6 +29,7 @@ class Comment
 	public $comment_html = NULL;
 	public $author_obj = NULL;
 	public $photo = NULL;
+	public $external_author = NULL;
 
 	public function checkID($id) {
 	    global $config;
@@ -78,6 +79,9 @@ class Comment
 		}
 		if (array_key_exists('author', $row)) {
 			$this->author = $row['author'];
+		}
+		if (array_key_exists('external_author', $row)) {
+			$this->external_author = $row['external_author'];
 		}
 		if (array_key_exists('is_public', $row)) {
 			$this->is_public = $row['is_public'];

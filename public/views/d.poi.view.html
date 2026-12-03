@@ -248,39 +248,66 @@
 					<?php endif; ?>
 				</div>
 
+				<?php
+					$isKabSource = $poi->source_id === 'kab';
+				?>
 
-				<?php if ($isCommentable && $poi->source_id=='kab') { ?>
-					<?php if (isset($poi_comments) && $poi_comments->number > 0) { ?>
-						<div id="comments_photos_gallery" class="gallery">
-							<?php foreach ($poi_comments->objs as $comment) { ?>
-								<?php if (!empty($comment->photo) && $comment->is_archive != 't' && $comment->is_public != 'f') { ?>
-									<a href="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>">
-										<img src="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>" title="<?= (mb_strlen($comment->comment) > 50 ? mb_substr($comment->comment, 0, 50) . '...' : $comment->comment) ?>">
-									</a>
-								<?php } ?>
+				<?php if (isset($poi_comments) && $poi_comments->number > 0) { ?>
+					<div id="comments_photos_gallery" class="gallery">
+						<?php foreach ($poi_comments->objs as $comment) { ?>
+							<?php if (
+								!empty($comment->photo)
+								&& $comment->is_archive != 't'
+								&& $comment->is_public != 'f'
+							) { ?>
+								<a href="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>">
+									<img
+										src="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>"
+										title="<?=htmlspecialchars(
+											mb_strlen($comment->comment) > 50
+												? mb_substr($comment->comment, 0, 50).'...'
+												: $comment->comment,
+											ENT_QUOTES,
+											'UTF-8'
+										)?>"
+										alt="Photo d’un commentaire"
+									>
+								</a>
 							<?php } ?>
-						</div>
+						<?php } ?>
+					</div>
 
-						<script type="text/javascript">
-							var lightbox = new SimpleLightbox('.gallery a');
-						</script>
-					<?php } ?>
+					<script>
+						var lightbox = new SimpleLightbox('#comments_photos_gallery a');
+					</script>
+				<?php } ?>
 
-					<!-- Comments -->
+				<?php if ($isKabSource && $isCommentable) { ?>
 					<div id="new_comment">
-						<form class="form" action="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/new_comment" method="post" enctype="multipart/form-data">
-							<div id="new_comment_label" <?=$isVisitor ? "class='sent' " : ""?>>
+						<form
+							class="form"
+							action="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/new_comment"
+							method="post"
+							enctype="multipart/form-data"
+						>
+							<div id="new_comment_label" <?=$isVisitor ? "class='sent'" : ""?>>
 								<?php if ($isArchiveOrPrivate) { ?>
 									<p>Impossible de commenter un point non publié</p>
-								<?php } else if ($canWriteComment) { ?>
+								<?php } elseif ($canWriteComment) { ?>
 									<input name="submit" type="submit" value="Envoyer">
 									<p>Ajouter un nouveau commentaire</p>
 								<?php } else { ?>
 									<p>Veuillez vous connecter pour ajouter un commentaire</p>
 								<?php } ?>
 							</div>
+
 							<div id="new_comment_form">
-								<textarea id="comment" name="comment" rows="5" placeholder="Votre commentaire"></textarea>
+								<textarea
+									id="comment"
+									name="comment"
+									rows="5"
+									placeholder="Votre commentaire"
+								></textarea>
 
 								<label for="photo" id="upload-btn">
 									<i class="fas fa-file-image"></i> Ajouter une photo
@@ -291,71 +318,113 @@
 					</div>
 
 					<script>
-					document.getElementById('photo').addEventListener('change', function() {
-						document.getElementById('upload-btn').innerHTML = this.files.length
-							? "<i class='fas fa-check-square'></i> Photo sélectionnée"
-							: "<i class='fas fa-file-image'></i> Ajouter une photo";
-					});
+						document.getElementById('photo').addEventListener('change', function() {
+							document.getElementById('upload-btn').innerHTML = this.files.length
+								? "<i class='fas fa-check-square'></i> Photo sélectionnée"
+								: "<i class='fas fa-file-image'></i> Ajouter une photo";
+						});
 					</script>
+				<?php } ?>
 
-					<?php if (isset($poi_comments) && $poi_comments->number > 0) { ?>
-						<!-- Comment list -->
-						<div id="comments">
-							<?php foreach ($poi_comments->objs as $comment) { ?>
-								<?php $canManageComment = $canModerate || $user->id == $comment->author; ?>
-								<article <?php if($comment->is_archive == 't' || $comment->is_public == 'f') echo 'class="comment_archive" '; ?>>
-									<div class="comment_title">
+				<?php if (isset($poi_comments) && $poi_comments->number > 0) { ?>
+					<div id="comments">
+						<?php foreach ($poi_comments->objs as $comment) { ?>
+							<?php
+								$canManageComment = $isKabSource
+									&& (
+										$canModerate
+										|| $user->id == $comment->author
+									);
+							?>
 
-										<?php if ($comment->author_obj->is_avatar_present == 't') { ?>
-											<img alt="Avatar" class="icon avatar" src="<?=$config['rel_root_folder']?>medias/avatars/<?=$comment->author_obj->id?>_s.jpg">
-										<?php } else { ?>
-											<i class="icon fas fa-user-secret"></i>
-										<?php } ?>
+							<article <?php
+								if (
+									$comment->is_archive == 't'
+									|| $comment->is_public == 'f'
+								) {
+									echo 'class="comment_archive"';
+								}
+							?>>
+								<div class="comment_title">
+									<?php if (empty($comment->external_author) && $comment->author_obj->is_avatar_present == 't') { ?>
+										<img
+											alt="Avatar"
+											class="icon avatar"
+											src="<?=$config['rel_root_folder']?>medias/avatars/<?=$comment->author_obj->id?>_s.jpg"
+										>
+									<?php } else { ?>
+										<i class="icon fas fa-user-secret"></i>
+									<?php } ?>
 
-										<?php if ($user->rankIsHigher("blocked")) { ?>
-											<a class="username" href="<?=$config['rel_root_folder']?>user/p/<?=$comment->author_obj->id?>">
-												<?=$comment->author_obj->name?>
+									<?php if (!empty($comment->external_author)) { ?>
+										<?=htmlspecialchars(
+											$comment->external_author,
+											ENT_QUOTES,
+											'UTF-8'
+										)?>
+									<?php } elseif ($user->rankIsHigher("blocked")) { ?>
+										<a
+											class="username"
+											href="<?=$config['rel_root_folder']?>user/p/<?=$comment->author_obj->id?>"
+										>
+											<?=htmlspecialchars(
+												$comment->author_obj->name,
+												ENT_QUOTES,
+												'UTF-8'
+											)?>
+										</a>
+									<?php } else { ?>
+										<?=htmlspecialchars(
+											$comment->author_obj->name ?? 'Auteur inconnu',
+											ENT_QUOTES,
+											'UTF-8'
+										)?>
+									<?php } ?>
+
+									le <?php
+										echo datefmt_format(
+											$user->datetime_format,
+											date_create(
+												$comment->update_date,
+												new DateTimeZone("UTC")
+											)
+										);
+									?>
+
+									<?php if ($canManageComment && $comment->is_public == 't') { ?>
+										<span class="delete_link">
+											<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/delete_comment/<?=$comment->id?>">
+												<i class="fas fa-trash"></i> Effacer le commentaire
 											</a>
-										<?php } else { ?>
-											<?=$comment->author_obj->name?>
-										<?php } ?>
+										</span>
+									<?php } ?>
 
-										le <?php echo datefmt_format($user->datetime_format, date_create($comment->update_date, new DateTimeZone("UTC"))) ?>
+									<?php if ($canManageComment && $comment->is_public == 'f') { ?>
+										<span class="delete_link">
+											<a href="<?=$config['rel_root_folder']?>poi/<?=rawurlencode($poi->permalink)?>/restore_comment/<?=$comment->id?>">
+												<i class="fas fa-eye"></i> Restaurer le commentaire
+											</a>
+										</span>
+									<?php } ?>
+								</div>
 
-										<?php if ($canManageComment && $comment->is_public == 't') { ?>
-											<span class="delete_link">
-												<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/delete_comment/<?=$comment->id?>">
-													<i class="fas fa-trash"></i> Effacer le commentaire
-												</a>
-											</span>
-										<?php } ?>
+								<div class="comment_content">
+									<?=$comment->comment_html?>
 
-										<?php if ($canManageComment && $comment->is_public == 'f') { ?>
-											<span class="delete_link">
-												<a href="<?=$config['rel_root_folder']?>poi/<?=$poi->permalink?>/restore_comment/<?=$comment->id?>">
-													<i class="fas fa-eye"></i> Restaurer le commentaire
-												</a>
-											</span>
-										<?php } ?>
-
-									</div>
-
-									<div class="comment_content">
-										<?=$comment->comment_html?>
-
-										<?php if (!empty($comment->photo)) { ?>
-											<div class="comment-photo">
-												<img src="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>" alt="Photo du commentaire">
-											</div>
-										<?php } ?>
-									</div>
-								</article>
-
-							<?php } ?>
-						<br></div>
-					<?php } else { ?>
-						<p>Aucun commentaire pour le moment.</p>
-					<?php } ?>
+									<?php if (!empty($comment->photo)) { ?>
+										<div class="comment-photo">
+											<img
+												src="<?=$config['rel_root_folder'].'medias/comment_photos/'.$comment->photo?>"
+												alt="Photo du commentaire"
+											>
+										</div>
+									<?php } ?>
+								</div>
+							</article>
+						<?php } ?>
+					</div>
+				<?php } else { ?>
+					<p>Aucun commentaire pour le moment.</p>
 				<?php } ?>
 
 				<?php if ($poi->source_id !== 'kab') { ?>
